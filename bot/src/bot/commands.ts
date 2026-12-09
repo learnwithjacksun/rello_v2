@@ -10,7 +10,7 @@ export const PUBLIC_COMMANDS = [
 
 export const ADMIN_COMMANDS = [
   ['admin', 'Admin menu'], ['admin_stats', 'Usage statistics'], ['admin_users', 'Recent users'],
-  ['admin_delete', 'Delete a user and all their data'],
+  ['admin_delete', 'Delete a user and all their data'], ['admin_probe', 'Test a download link from the server'],
 ] as const;
 
 const toList = (c: readonly (readonly [string, string])[]) => c.map(([command, description]) => ({ command, description }));

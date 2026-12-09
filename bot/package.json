@@ -10,7 +10,9 @@
     "start": "node dist/index.js",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "smoke": "tsx --env-file=.env scripts/smoke.ts"
+    "smoke": "tsx --env-file=.env scripts/smoke.ts",
+    "zernio:register": "tsx --env-file=.env scripts/zernio-register-client.ts",
+    "zernio:check": "tsx --env-file=.env scripts/zernio-oauth-check.ts"
   },
   "dependencies": {
     "cloudinary": "^2.5.1",

@@ -3,7 +3,8 @@ import { adminIds, env } from '../config/env.js';
 import { adminList, publicList } from './commands.js';
 import { log } from '../util/logger.js';
 import { detectHandle, detectUrl, type Platform } from '../util/urls.js';
-import { authStateText, beginLink, cmdConnect, cmdDisconnect, cmdSetKey, cmdStart, doDisconnect, unlinkedText } from './auth.js';
+import { cmdConnect, refreshAccounts, askDisconnect, doDisconnect as doZernioDisconnect } from './zernioConnect.js';
+import { authStateText, beginLink, cmdDisconnect, cmdSetKey, cmdStart, doDisconnect, unlinkedText } from './auth.js';
 import { MENU_LABELS, clearState, me, requireUser, setState, type Ctx } from './context.js';
 import {
   askProfilePlatform, askSearchPlatform, cmdProfile, cmdSearch, goPage, loadMore, runProfile, runSearch, runVideos,
@@ -19,7 +20,7 @@ import {
   cmdSettings, removeAccount, renameAccount, setTz,
 } from './misc.js';
 import { Cache } from '../db/models/index.js';
-import { cmdAdmin, cmdAdminDelete, cmdAdminStats, cmdAdminUsers, confirmAdminDelete } from './admin.js';
+import { cmdAdmin, cmdAdminDelete, cmdAdminProbe, cmdAdminStats, cmdAdminUsers, confirmAdminDelete } from './admin.js';
 
 const arg = (ctx: Ctx) => String((ctx.match as string) ?? '').trim();
 
@@ -64,6 +65,7 @@ export function createBot() {
   bot.command('admin_stats', cmdAdminStats);
   bot.command('admin_users', cmdAdminUsers);
   bot.command('admin_delete', (c) => cmdAdminDelete(c, arg(c)));
+  bot.command('admin_probe', (c) => cmdAdminProbe(c, arg(c)));
   bot.command('cancel', async (c) => { const u = await me(c); if (u) await clearState(u); await c.reply('Cancelled.'); });
 
   // ---- inline button callbacks ----
@@ -99,6 +101,9 @@ export function createBot() {
           if (b === 'recent') return cmdRecent(ctx);
           if (b === 'disconnect') return cmdDisconnect(ctx);
           return cmdHelp(ctx);
+        case 'zr': return refreshAccounts(ctx, u);
+        case 'zd': return askDisconnect(ctx, u, b);
+        case 'zy': return doZernioDisconnect(ctx, u, b);
         case 'sq': return runSearch(ctx, u, b as Platform, c2);
         case 'pf': { const c = await Cache.findById(c2); if (!c) return; const p = c.payload as any; return runProfile(ctx, u, b as Platform, p.handle, !!p.wantVideos); }
         case 'pv': { const c = await Cache.findById(c2); if (!c) return; return runVideos(ctx, u, b as Platform, (c.payload as any).handle); }

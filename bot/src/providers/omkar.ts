@@ -1,5 +1,6 @@
 import { env } from '../config/env.js';
-import type { Platform } from '../util/urls.js';
+import { parseInstagramPost, type Platform } from '../util/urls.js';
+import { log } from '../util/logger.js';
 
 const API: Record<Platform, string> = {
   tiktok: 'tiktok-scraper',
@@ -23,9 +24,11 @@ async function get(platform: Platform, endpoint: string, params: Record<string, 
     const text = await res.text();
     let json: any = null;
     try { json = JSON.parse(text); } catch { /* ignore */ }
+    if (!res.ok) log.warn({ platform, endpoint, status: res.status, upstream: String(json?.error ?? json?.message ?? '').slice(0, 160) }, 'omkar call failed');
     if (res.status === 401 || res.status === 403) throw new OmkarError('Your Omkar API key was rejected.', res.status);
     if (res.status === 429) throw new OmkarError('Omkar rate/monthly limit reached.', 429);
-    if ((res.status === 502 || res.status === 503 || res.status === 504) && attempt < 3) { await sleep(1500 * attempt); continue; }
+    const rateLimited = /rate limit/i.test(String(json?.error ?? json?.message ?? '')); // the source's own limit: retrying only wastes time
+    if ((res.status === 502 || res.status === 503 || res.status === 504) && attempt < 3 && !rateLimited) { await sleep(1500 * attempt); continue; }
     if (res.status === 502 || res.status === 503) throw new OmkarError(`${platform} is blocking requests right now. Please retry in a minute.`, res.status);
     if (res.status === 404) throw new OmkarError(json?.error ?? 'Not found (is the account public?).', 404);
     if (!res.ok) throw new OmkarError(json?.message || json?.error || `Omkar error ${res.status}`, res.status);
@@ -44,6 +47,10 @@ export interface VideoItem {
   views?: number;
   likes?: number;
   author?: string;
+  /** Direct file link when the list response already carries one (saves a rate-limited details call). */
+  mediaUrl?: string;
+  /** false when the post is known to have no video (photo post, image-only tweet). undefined = unknown. */
+  isVideo?: boolean;
 }
 export interface Page<T> { items: T[]; next?: string }
 export interface ProfileInfo {
@@ -64,10 +71,28 @@ export function findMp4(o: any): string | undefined {
   return undefined;
 }
 
+/** Best mp4 for an X tweet's media array. */
+function xVideoUrl(media: any[] | undefined): string | undefined {
+  const vid = (media ?? []).find((m) => m.video_link || m.video_variants?.length);
+  const variants: any[] = vid?.video_variants ?? [];
+  const best = [...variants].filter((x) => /mp4/.test(x.content_type ?? x.type ?? 'mp4')).sort((a, b) => (b.bitrate ?? 0) - (a.bitrate ?? 0))[0];
+  return best?.url ?? best?.link ?? vid?.video_link ?? undefined;
+}
+
 function mapItem(platform: Platform, v: any): VideoItem {
   const s = v.stats ?? v.statistics ?? {};
   const base = str(v.description, v.title, v.caption, v.text) ?? '(no caption)';
+  let mediaUrl: string | undefined;
+  let isVideo: boolean | undefined;
+  if (platform === 'instagram') {
+    mediaUrl = str(v.video?.link);
+    isVideo = mediaUrl ? true : v.type ? v.type === 'video' : undefined;
+  } else if (platform === 'twitter' && Array.isArray(v.media)) {
+    mediaUrl = xVideoUrl(v.media);
+    isVideo = !!mediaUrl || v.media.some((m: any) => m.type === 'video' || m.type === 'animated_gif');
+  } else if (platform === 'tiktok' && v.type === 'photo') isVideo = false;
   return {
+    mediaUrl, isVideo,
     platform,
     id: String(v.id ?? v.code ?? ''),
     url: str(v.link, v.url) ?? '',
@@ -80,15 +105,17 @@ function mapItem(platform: Platform, v: any): VideoItem {
 }
 
 // ---------- discovery ----------
+/** Platforms where Omkar offers keyword search. X does not: search there is a username lookup. */
+export const KEYWORD_SEARCH: Platform[] = ['tiktok', 'youtube', 'instagram'];
+
 export async function searchVideos(p: Platform, query: string, key: string, cursor?: string): Promise<Page<VideoItem>> {
   const map = {
     tiktok: ['/search/videos', { query, cursor }],
     youtube: ['/search', { query, type: 'video', cursor }],
     instagram: ['/search/keywords', { query, cursor }],
-    twitter: null,
   } as const;
+  if (p === 'twitter') throw new OmkarError('X has no keyword search. Send an exact @username or a post link.');
   const m = map[p];
-  if (!m) throw new OmkarError('Keyword search is not available for X. Send a username or post link instead.');
   const j = await get(p, m[0], m[1] as any, key);
   const raw: any[] = j.videos ?? j.results ?? j.reels ?? j.items ?? j.posts ?? [];
   return { items: raw.map((v) => mapItem(p, v)).filter((v) => v.url), next: j.next_cursor ?? j.cursor ?? undefined };
@@ -135,7 +162,11 @@ export async function getUserVideos(p: Platform, handle: string, key: string, cu
 // ---------- downloadable media ----------
 export interface MediaResolved { url: string; /** other links for the same file, tried in order if `url` is refused */ alts?: string[]; quality?: string; bytes?: number; title?: string; thumb?: string }
 
-export async function resolveMedia(p: Platform, postUrl: string, key: string): Promise<MediaResolved> {
+export interface ResolveHint { mediaUrl?: string; author?: string; title?: string; thumb?: string }
+
+export async function resolveMedia(p: Platform, postUrl: string, key: string, hint: ResolveHint = {}): Promise<MediaResolved> {
+  // A list item already carries its own file link: no extra (and, for Instagram, rate-limited) Omkar call.
+  if (hint.mediaUrl && (p === 'instagram' || p === 'twitter')) return { url: hint.mediaUrl, title: hint.title, thumb: hint.thumb };
   if (p === 'tiktok') {
     // /videos/details lists every quality with several CDN links; /videos/media only had the aweme link.
     const j = await get(p, '/videos/details', { video: postUrl }, key);
@@ -151,10 +182,18 @@ export async function resolveMedia(p: Platform, postUrl: string, key: string): P
     return { url: uniq[0], alts: uniq.slice(1), quality: best?.quality ?? v.quality, bytes: best?.size_bytes ?? v.size_bytes, title: j.description, thumb: v.cover ?? j.cover };
   }
   if (p === 'instagram') {
-    const j = await get(p, '/posts/media', { post: postUrl }, key);
-    const v = j.videos?.[0]?.link;
-    if (!v) throw new OmkarError('This post has no video to download.');
-    return { url: v, thumb: j.images?.[0]?.link };
+    try {
+      const j = await get(p, '/posts/media', { post: postUrl }, key);
+      const v = j.videos?.[0]?.link;
+      if (!v) throw new OmkarError('This post has no video to download.');
+      return { url: v, thumb: j.images?.[0]?.link };
+    } catch (e) {
+      // Instagram's own rate limit makes /posts/media fail with 502. The owner's reel list is a different, working call.
+      if (!(e instanceof OmkarError) || ![502, 503, 504].includes(e.status)) throw e;
+      const found = await findInstagramReel(postUrl, hint.author, key);
+      if (found) return found;
+      throw new OmkarError('Instagram is rate-limiting this lookup right now. Try again in a few minutes, or open the creator\'s reels from the list and download from there.', 502);
+    }
   }
   if (p === 'youtube') {
     const j = await get(p, '/videos/streams', { video: postUrl }, key);
@@ -166,10 +205,24 @@ export async function resolveMedia(p: Platform, postUrl: string, key: string): P
   }
   const j = await get(p, '/tweets/details', { tweet: postUrl }, key);
   const media: any[] = j.tweet?.media ?? [];
-  const vid = media.find((m) => m.video_link || m.video_variants?.length);
-  const variants: any[] = vid?.video_variants ?? [];
-  const bestVariant = [...variants].filter((x) => /mp4/.test(x.content_type ?? x.type ?? 'mp4')).sort((a, b) => (b.bitrate ?? 0) - (a.bitrate ?? 0))[0];
-  const url = bestVariant?.url ?? bestVariant?.link ?? vid?.video_link ?? findMp4(media);
+  const url = xVideoUrl(media) ?? findMp4(media);
   if (!url) throw new OmkarError('This post has no video to download.');
   return { url, title: j.tweet?.text };
+}
+
+/** Look through the owner's recent reels for the shortcode in `postUrl` (max 3 pages). */
+async function findInstagramReel(postUrl: string, authorHint: string | undefined, key: string): Promise<MediaResolved | null> {
+  const { code, user: urlUser } = parseInstagramPost(postUrl);
+  const owner = urlUser ?? authorHint;
+  if (!code || !owner) return null;
+  let cursor: string | undefined;
+  for (let i = 0; i < 3; i++) {
+    let j: any;
+    try { j = await get('instagram', '/users/reels', { user: owner, cursor }, key); } catch { return null; }
+    const hit = (j.reels ?? []).find((r: any) => r.code === code);
+    if (hit?.video?.link) return { url: hit.video.link, title: str(hit.caption), thumb: str(hit.image) };
+    cursor = j.next_cursor ?? undefined;
+    if (!cursor || !j.has_more) break;
+  }
+  return null;
 }

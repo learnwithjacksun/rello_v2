@@ -1,7 +1,7 @@
 import { InlineKeyboard } from 'grammy';
 import { ApiKey, Otp, SocialAccount, User, type UserDoc } from '../db/models/index.js';
 import { sendOtpEmail } from '../providers/brevo.js';
-import { listAccounts } from '../providers/zernio.js';
+import { askLabelText } from './zernioConnect.js';
 import { saveOmkarKey } from '../services/keys.js';
 import { encrypt, randomOtp, sha256 } from '../util/crypto.js';
 import { PLATFORM_LABEL, type Platform } from '../util/urls.js';
@@ -110,16 +110,6 @@ export async function cmdSetKey(ctx: Ctx) {
   });
 }
 
-// ---------- BYOK: Zernio (multiple keys, each account gets a nickname) ----------
-export async function cmdConnect(ctx: Ctx) {
-  const u = await requireUser(ctx); if (!u) return;
-  await setState(u, 'zernio_key');
-  await ctx.reply('Send a <b>Zernio API key</b>. Each Zernio account has its own key, so add one per account set (e.g. one for “Gift”, one for “Jackson”). I will delete your message after reading it.', {
-    parse_mode: 'HTML',
-    reply_markup: new InlineKeyboard().text('How do I get a key?', 'ht:zernio'),
-  });
-}
-
 /** Handles state-machine text steps owned by this module. Returns true if consumed. */
 export async function authStateText(ctx: Ctx, u: UserDoc, text: string): Promise<boolean> {
   const step = u.state?.step;
@@ -133,31 +123,18 @@ export async function authStateText(ctx: Ctx, u: UserDoc, text: string): Promise
     return true;
   }
 
-  if (step === 'zernio_key') {
-    await ctx.deleteMessage().catch(() => {});
-    let accounts;
-    try { accounts = await listAccounts(text.trim()); }
-    catch (e) { await ctx.reply(`That key did not work: ${esc(String((e as Error).message))}\nSend another or /cancel.`); return true; }
-    if (!accounts.length) { await clearState(u); await ctx.reply('That key has no connected social accounts yet. Connect some in Zernio, then run /connect again.'); return true; }
-    const key = await ApiKey.create({ userId: u._id, kind: 'zernio', label: `Zernio ${accounts.length}`, enc: encrypt(text.trim()) });
-    const queue = accounts.map((a) => ({ keyId: String(key._id), id: a.id, platform: a.platform, handle: a.handle }));
-    await setState(u, 'zernio_label', { queue, done: 0 });
-    await askLabel(ctx, queue[0]);
-    return true;
-  }
-
   if (step === 'zernio_label') {
     const queue = data.queue as any[];
     const cur = queue[0];
     const label = text.trim().slice(0, 30);
     if (!label) { await ctx.reply('Send a short name, e.g. Gift'); return true; }
     await SocialAccount.updateOne(
-      { keyId: cur.keyId, externalId: cur.id },
+      { connectionId: cur.connectionId, externalId: cur.id },
       { $set: { userId: u._id, platform: cur.platform, handle: cur.handle, label, status: 'active' } },
       { upsert: true },
     );
     queue.shift();
-    if (queue.length) { await setState(u, 'zernio_label', { queue }); await askLabel(ctx, queue[0]); }
+    if (queue.length) { await setState(u, 'zernio_label', { queue }); await ctx.reply(askLabelText(queue[0]), { parse_mode: 'HTML' }); }
     else { await clearState(u); await ctx.reply('All accounts saved. See them with /accounts, then /publish.'); }
     return true;
   }
@@ -169,9 +146,4 @@ export async function authStateText(ctx: Ctx, u: UserDoc, text: string): Promise
     return true;
   }
   return false;
-}
-
-function askLabel(ctx: Ctx, a: { platform: string; handle: string }) {
-  const p = PLATFORM_LABEL[a.platform as Platform] ?? a.platform;
-  return ctx.reply(`Found <b>${esc(p)}</b> account <code>${esc(a.handle || 'unknown')}</code>.\nName it so you can tell it apart (e.g. <i>Gift</i>) – it will show as “${esc(p)} – Gift”:`, { parse_mode: 'HTML' });
 }

@@ -1,7 +1,7 @@
 import { InlineKeyboard } from 'grammy';
 import { ApiKey, Media, Post, SocialAccount, User, Usage, type UserDoc } from '../db/models/index.js';
 import { deletePost } from '../providers/zernio.js';
-import { zernioKey } from '../services/keys.js';
+import { zernioAuthFor } from '../services/zernioAuth.js';
 import { env } from '../config/env.js';
 import { accountName, clearState, clip, esc, requireUser, setState, userAccounts, type Ctx } from './context.js';
 import { validTz } from './publish.js';
@@ -14,7 +14,7 @@ export const HELP_PAGES: Record<string, string> = {
     '<b>Quick start</b>\n' +
     '1. Settings, then Set Omkar key (powers search &amp; downloads)\n' +
     '2. Paste a video link, or /search something\n' +
-    '3. Settings, then Add publishing account (to post)\n\n' +
+    '3. Settings, then Connect Zernio (to post; you need your own Zernio account, Rello itself is free)\n\n' +
     'Everything is also available from the menu buttons at the bottom of the chat. Typed commands work too.\n\n' +
     'Pick a topic below ',
   start:
@@ -23,20 +23,20 @@ export const HELP_PAGES: Record<string, string> = {
     '<b>2. Add your Omkar key</b> – /setkey. Free at omkar.cloud (1000 requests/month). It is yours, so you never use anyone else\'s quota.\n' +
     '<b>3. Find content</b> – paste a TikTok / YouTube / Instagram / X link, send a @username, or just type a keyword.\n' +
     '<b>4. Download or import</b> – sends the video to this chat, saves it to your library.\n' +
-    '<b>5. Publish</b> – /connect your accounts, then /publish or /schedule.',
+    '<b>5. Publish</b> – /connect your own Zernio account, then /publish or /schedule.',
   cmds:
     '<b>Commands</b>\n\n' +
     '<b>Find</b>\n/search – keywords\n/profile – creator stats\n/videos – creator\'s recent videos\n\n' +
     '<b>Get</b>\n/download – send a video to this chat\n/import – save a video to your library\n/library – your saved videos\n\n' +
     '<b>Post</b>\n/publish – post now\n/schedule – post later\n/queue – scheduled posts (cancel here)\n/recent – recent activity\n\n' +
-    '<b>Set up</b>\n/accounts – your connected accounts\n/connect – add a publishing key\n/setkey – your Omkar key\n/timezone – for scheduling\n/dashboard – overview\n/disconnect – unlink Telegram\n/cancel – stop what you are doing\n\n' +
+    '<b>Set up</b>\n/accounts – your connected accounts\n/connect – connect your Zernio account\n/setkey – your Omkar key\n/timezone – for scheduling\n/dashboard – overview\n/disconnect – unlink Telegram\n/cancel – stop what you are doing\n\n' +
     'You rarely need commands: links, @usernames and keywords work on their own.',
   keys:
-    '<b>Your keys</b>\n\n' +
+    '<b>Your connections</b>\n\n' +
     '<b>Omkar key</b> (/setkey)\nPowers search, profiles and downloads. Bring your own so your usage is yours alone.\n\n' +
-    '<b>Publishing key</b> (/connect)\nEach publishing account set has its own key. Add one per set; you can add several.\n' +
-    'After adding, you <b>name each account</b>, e.g. “Gift” and “Jackson”. They show up as <b>TikTok – Gift</b> and <b>TikTok – Jackson</b>, so you always know where a post goes.\n\n' +
-    'Keys are encrypted, and I delete your message as soon as I read it.',
+    '<b>Zernio account</b> (/connect)\nRello is free, but to post it connects to <b>your own Zernio account</b>. You sign in at Zernio and tap Allow; you never paste a key. Zernio bills you directly for anything beyond its free plan.\n' +
+    'After connecting, you <b>name each social account</b>, e.g. “Gift” and “Jackson”. They show up as <b>TikTok – Gift</b> and <b>TikTok – Jackson</b>, so you always know where a post goes.\n\n' +
+    'Your Omkar key is encrypted, and I delete your message as soon as I read it. Zernio access is encrypted too, and you can disconnect it any time from /connect.',
   pub:
     '<b>Publishing</b>\n\n' +
     '1. Import a video () so it is in /library\n' +
@@ -62,24 +62,23 @@ export const HELP_PAGES: Record<string, string> = {
     '• Free plan: 1000 requests a month for each platform (TikTok, Instagram, YouTube, X). A search, profile or download uses 1.\n' +
     '• Never share your key with anyone. I delete your message right after saving it.',
   zernio:
-    '<b>Get your publishing key</b> (about 5 minutes)\n\n' +
-    '<b>What is it?</b> Zernio is the service that actually posts to your TikTok, Instagram, YouTube and X. You connect your accounts to Zernio once, then give me a key so I can post for you. You only need this to publish, not to search or download.\n\n' +
+    '<b>Connect Zernio</b> (about 5 minutes)\n\n' +
+    '<b>What is it?</b> Zernio is the service that actually posts to your TikTok, Instagram, YouTube and X. <b>Rello is free, but you need your own Zernio account.</b> You only need it to publish, not to search or download. Zernio bills you directly for anything beyond its free plan; Rello never charges you and never posts through anyone else\'s account.\n\n' +
     '<b>Steps</b>\n' +
     '1. Open your browser and go to <b>zernio.com</b>\n' +
     '2. Sign up with your email (the first 2 connected social accounts are free)\n' +
-    '3. Log in to your dashboard\n' +
-    '4. <b>Connect your social accounts</b>: pick a platform, a login page for that platform opens, log in and tap <b>Allow</b>. Repeat for each account\n' +
-    '5. Open the <b>API Keys</b> page (zernio.com/dashboard/api-keys) and create a key. Name it “Rello” and choose <b>read and write</b>, because posting needs write access\n' +
-    '6. Copy the key (tap and hold, then Copy)\n' +
-    '7. Come back here, send /connect, then paste the key and send it\n\n' +
-    'I will list the accounts I found and ask you to <b>give each a nickname</b>, for example “Gift”. It then appears as <b>TikTok – Gift</b>, so you always know where a post is going.\n\n' +
-    '<b>More than 2 accounts, or two accounts on the same platform?</b> Make another free Zernio account with a different email, connect the other accounts there, and run /connect again with its key. You can add as many keys as you like.\n\n' +
-    'Never share your key. I delete your message right after reading it.',
+    '3. In Zernio, <b>connect your social accounts</b>: pick a platform, log in and tap <b>Allow</b>. Repeat for each account\n' +
+    '4. Come back here, send /connect and tap <b>Authorize with Zernio</b>\n' +
+    '5. Zernio asks you to sign in and choose a workspace. Tap <b>Allow</b>\n' +
+    '6. Return to this chat. I list the accounts I found and ask you to <b>give each a nickname</b>, for example “Gift”. It then appears as <b>TikTok – Gift</b>\n\n' +
+    '<b>Added accounts later?</b> Send /connect and tap Refresh accounts.\n\n' +
+    '<b>More than 2 accounts, or two accounts on the same platform?</b> Make another free Zernio account with a different email, connect the other accounts there, then send /connect and tap Add another Zernio account.\n\n' +
+    '<b>Stop sharing access?</b> /connect, then Disconnect. You can also remove Rello inside Zernio.',
   faq:
     '<b>Good to know</b>\n\n' +
     '• <b>A download failed?</b> Some sources, TikTok especially, refuse downloads. Tap “Open original” instead.\n' +
     '• <b>Large videos</b> (over ~50 MB) arrive as a link that works for 1 hour.\n' +
-    '• <b>X (Twitter)</b> has no keyword search. Send a username or a post link.\n' +
+    '• <b>X (Twitter)</b> has no keyword search. Search there looks up an exact @username, or paste a post link.\n' +
     '• <b>“Blocked, retry later”</b> comes from the source site. Wait a minute and try again.\n' +
     '• <b>Private or login-only content</b> is not supported.\n' +
     '• <b>Stuck in a step?</b> Send /cancel.',
@@ -89,8 +88,8 @@ const helpKb = (topic: string) => {
   if (topic !== 'main') return new InlineKeyboard().text('◀ Back to help', 'hp:main');
   return new InlineKeyboard()
     .text('Quick start', 'hp:start').text('Commands', 'hp:cmds').row()
-    .text('Your keys', 'hp:keys').text('Publishing', 'hp:pub').row()
-    .text('Get Omkar key', 'hp:omkar').text('Get publishing key', 'hp:zernio').row()
+    .text('Your connections', 'hp:keys').text('Publishing', 'hp:pub').row()
+    .text('Get Omkar key', 'hp:omkar').text('Connect Zernio', 'hp:zernio').row()
     .text('Good to know', 'hp:faq');
 };
 
@@ -129,7 +128,7 @@ export async function cmdSettings(ctx: Ctx) {
   const [hasKey, accts] = await Promise.all([ApiKey.exists({ userId: u._id, kind: 'omkar' }), SocialAccount.countDocuments({ userId: u._id, status: { $ne: 'removed' } })]);
   const kb = new InlineKeyboard()
     .text(hasKey ? 'Change Omkar key' : 'Set Omkar key', 'go:setkey').row()
-    .text('Add publishing account', 'go:connect').row()
+    .text('Zernio connection', 'go:connect').row()
     .text('Timezone', 'go:timezone').text('Dashboard', 'go:dashboard').row()
     .text('Recent activity', 'go:recent').text('Disconnect', 'go:disconnect');
   await ctx.reply(`<b>Settings</b>\n\nAccount: ${esc(u.email)}\nOmkar key: ${hasKey ? 'added' : 'not added yet'}\nPublishing accounts: ${accts}\nTimezone: ${esc(u.timezone ?? 'UTC')}`, { parse_mode: 'HTML', reply_markup: kb });
@@ -144,13 +143,13 @@ export async function cmdWorkspaces(ctx: Ctx) {
 export async function cmdAccounts(ctx: Ctx) {
   const u = await requireUser(ctx); if (!u) return;
   const list = await userAccounts(u._id);
-  if (!list.length) return ctx.reply('No publishing accounts yet.', { reply_markup: new InlineKeyboard().text('Add publishing account', 'go:connect') });
+  if (!list.length) return ctx.reply('No publishing accounts yet.', { reply_markup: new InlineKeyboard().text('Connect Zernio', 'go:connect') });
   const kb = new InlineKeyboard();
   const lines = list.map((a) => {
     kb.text(`Rename ${accountName(a)}`, `ar:${a._id}`).text('Remove', `ad:${a._id}`).row();
     return `• <b>${esc(accountName(a))}</b> <code>${esc(a.handle ?? '')}</code>`;
   });
-  kb.text('Add publishing account', 'ak');
+  kb.text('Connect Zernio', 'ak');
   await ctx.reply(`<b>Connected accounts</b>\n\n${lines.join('\n')}`, { parse_mode: 'HTML', reply_markup: kb });
 }
 export async function renameAccount(ctx: Ctx, u: UserDoc, id: string) {
@@ -214,8 +213,8 @@ export async function doCancel(ctx: Ctx, u: UserDoc, id: string) {
   const p = await Post.findOne({ _id: id, userId: u._id });
   if (!p || !['scheduled', 'publishing'].includes(p.status)) return ctx.editMessageText('Already processed.');
   try {
-    const acc = await SocialAccount.findById(p.accountId);
-    if (acc && p.externalPostId) await deletePost(await zernioKey(acc.keyId), p.externalPostId);
+    const acc = await SocialAccount.findOne({ _id: p.accountId, userId: u._id });
+    if (acc && p.externalPostId) await deletePost(await zernioAuthFor(acc, u._id), p.externalPostId);
     p.status = 'cancelled'; p.notified = true; await p.save();
     await ctx.editMessageText('Cancelled.');
   } catch (e) {

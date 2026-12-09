@@ -1,7 +1,7 @@
 import { InlineKeyboard } from 'grammy';
 import { Media, Post, SocialAccount, type UserDoc } from '../db/models/index.js';
 import { createPost } from '../providers/zernio.js';
-import { zernioKey } from '../services/keys.js';
+import { zernioAuthFor } from '../services/zernioAuth.js';
 import { accountName, clearState, clip, esc, requireUser, setState, userAccounts, type Ctx } from './context.js';
 
 type Mode = 'ask' | 'schedule';
@@ -19,7 +19,7 @@ export const validTz = (tz: string) => { try { new Intl.DateTimeFormat('en-US', 
 export async function cmdPublish(ctx: Ctx, mode: Mode = 'ask') {
   const u = await requireUser(ctx); if (!u) return;
   const accts = await userAccounts(u._id);
-  if (!accts.length) return ctx.reply('You have no publishing accounts yet.', { reply_markup: new InlineKeyboard().text('Add publishing account', 'go:connect') });
+  if (!accts.length) return ctx.reply('You have no publishing accounts yet.', { reply_markup: new InlineKeyboard().text('Connect Zernio', 'go:connect') });
   const items = await Media.find({ userId: u._id }).sort({ createdAt: -1 }).limit(8);
   if (!items.length) return ctx.reply('Your library is empty. Import a video first.', { reply_markup: new InlineKeyboard().text('Import by link', 'go:import') });
   const kb = new InlineKeyboard();
@@ -114,8 +114,7 @@ export async function confirmPublish(ctx: Ctx, u: UserDoc) {
   const out: string[] = [];
   for (const a of accts) {
     try {
-      const key = await zernioKey(a.keyId);
-      const r = await createPost(key, {
+      const r = await createPost(await zernioAuthFor(a, u._id), {
         caption: d.caption ?? '', videoUrl: media.url, accountId: a.externalId, platform: a.platform,
         scheduledFor: d.local ?? undefined, timezone: u.timezone ?? 'UTC',
       });

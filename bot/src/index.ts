@@ -6,6 +6,9 @@ import { sha256 } from './util/crypto.js';
 import { log } from './util/logger.js';
 import { createBot, setCommands } from './bot/bot.js';
 import { downloadRoute } from './bot/media.js';
+import { oauthCallback, notifyReauth } from './bot/zernioConnect.js';
+import { setReauthNotifier } from './services/zernioAuth.js';
+import { SocialAccount } from './db/models/index.js';
 import { startPostPoller } from './jobs/postPoller.js';
 
 /** Retry with backoff instead of crashing, so a DNS/network blip at boot never takes the service down. */
@@ -35,8 +38,12 @@ async function main() {
   const server = app.listen(env.PORT, () => log.info(`listening on ${env.PORT}`));
 
   await connectMongo();
+  // the old unique index (keyId, externalId) would collide for OAuth accounts that have no keyId
+  await SocialAccount.syncIndexes().catch((e) => log.warn({ err: String(e) }, 'syncIndexes failed'));
 
   const bot = createBot();
+  app.get('/oauth/zernio/callback', oauthCallback(bot.api));
+  setReauthNotifier((userId) => notifyReauth(bot.api, userId));
   await bot.init();
   await setCommands(bot).catch((e) => log.warn({ err: String(e) }, 'setMyCommands failed'));
 

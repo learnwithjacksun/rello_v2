@@ -38,9 +38,3 @@ export async function omkarKeyFor(userId: Types.ObjectId): Promise<string> {
   }
   throw new NeedKeyError();
 }
-
-export async function zernioKey(keyId: Types.ObjectId | string): Promise<string> {
-  const k = await ApiKey.findById(keyId);
-  if (!k) throw new Error('Connection not found. Re-add it with /connect');
-  return decrypt(k.enc);
-}

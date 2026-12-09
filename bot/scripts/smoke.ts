@@ -6,7 +6,7 @@
 import mongoose from 'mongoose';
 import { env } from '../src/config/env.js';
 import { firstReachable } from '../src/bot/media.js';
-import { getProfile, getUserVideos, resolveMedia, searchVideos, type VideoItem } from '../src/providers/omkar.js';
+import { getProfile, getUserVideos, resolveMedia, searchVideos, type ResolveHint, type VideoItem } from '../src/providers/omkar.js';
 import type { Platform } from '../src/util/urls.js';
 
 const key = env.OMKAR_SHARED_API_KEY;
@@ -36,8 +36,8 @@ function auditItems(items: VideoItem[]): string {
 }
 
 /** Resolve a download link, then confirm the file is actually reachable. */
-async function auditDownload(p: Platform, url: string) {
-  const m = await resolveMedia(p, url, key);
+async function auditDownload(p: Platform, url: string, hint: ResolveHint = {}) {
+  const m = await resolveMedia(p, url, key, hint);
   if (!/^https?:\/\//.test(m.url)) throw new Error('resolved url is not http(s)');
   // Same path as the bot: plain GET on each candidate link, no spoofed headers.
   const good = await firstReachable(m);
@@ -77,7 +77,10 @@ const SUITES: Record<string, () => Promise<void>> = {
     });
     await check('instagram reels', async () => { const r = await getUserVideos('instagram', 'instagram', key); first = r.items[0]; return auditItems(r.items); });
     await check('instagram search', async () => auditItems((await searchVideos('instagram', 'cats', key)).items));
-    await check('instagram download', async () => { if (!first) throw new Error('no reel to resolve'); return auditDownload('instagram', first.url); });
+    let reels: VideoItem[] = [];
+    await check('instagram reels (video links)', async () => { reels = (await getUserVideos('instagram', 'natgeo', key)).items; const n = reels.filter((r) => r.mediaUrl).length; if (!n) throw new Error('no reel carried a video link'); return `${n}/${reels.length} carry a direct link`; });
+    await check('instagram download from list item (no details call)', async () => { const it = reels.find((r) => r.mediaUrl); if (!it) throw new Error('no reel'); return auditDownload('instagram', it.url, { mediaUrl: it.mediaUrl, author: it.author }); });
+    await check('instagram download by pasted link (rate-limit fallback)', async () => { const it = reels.find((r) => r.mediaUrl); if (!it) throw new Error('no reel'); return auditDownload('instagram', it.url, { author: it.author }); });
   },
   async youtube() {
     let first: VideoItem | undefined;
@@ -98,13 +101,16 @@ const SUITES: Record<string, () => Promise<void>> = {
       return `${p.followers} followers`;
     });
     await check('twitter user tweets', async () => { const r = await getUserVideos('twitter', 'NASA', key); first = r.items[0]; return auditItems(r.items); });
-    await check('twitter search (expected unsupported)', async () => {
-      try { await searchVideos('twitter', 'nasa', key); throw new Error('should have been unsupported'); }
-      catch (e) { if (/not available for X/.test(String((e as Error).message))) return 'friendly message shown'; throw e; }
+    await check('x search = username lookup', async () => {
+      const p = await getProfile('twitter', 'NASA', key);
+      const v = await getUserVideos('twitter', 'NASA', key);
+      return `${p.followers} followers, ${v.items.length} tweets, ${v.items.filter((i) => i.isVideo).length} with video, ${v.items.filter((i) => i.isVideo === false).length} without`;
     });
     await check('twitter download', async () => {
+      const vids = (await getUserVideos('twitter', 'NASA', key)).items.filter((i) => i.isVideo);
+      first = vids[0] ?? first;
       if (!first) throw new Error('no tweet to resolve');
-      try { return await auditDownload('twitter', first.url); }
+      try { return await auditDownload('twitter', first.url, { mediaUrl: first.mediaUrl }); }
       catch (e) { if (/no video/i.test(String((e as Error).message))) return 'WARN: top tweet had no video; message is friendly, video path untested'; throw e; }
     });
   },

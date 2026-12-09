@@ -29,6 +29,8 @@ const schema = z.object({
   SHARED_OMKAR_MONTHLY_LIMIT: z.coerce.number().default(20),
   OMKAR_URL_TEMPLATE: z.string().default('https://{api}.omkar.cloud{endpoint}'),
   OMKAR_AUTH_HEADER: z.string().default('API-Key'),
+  ZERNIO_OAUTH_CLIENT_ID: z.string().default(''),
+  ZERNIO_OAUTH_CLIENT_SECRET: z.string().default(''),
   ZERNIO_API_BASE_URL: z.string().default('https://zernio.com/api/v1'),
   CLOUDINARY_CLOUD_NAME: z.string().default(''),
   CLOUDINARY_API_KEY: z.string().default(''),

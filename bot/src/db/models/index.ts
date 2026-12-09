@@ -43,7 +43,8 @@ export const ApiKey = mongoose.model('ApiKey', apiKeySchema);
 const socialSchema = new Schema(
   {
     userId: { type: Schema.Types.ObjectId, ref: 'User', index: true, required: true },
-    keyId: { type: Schema.Types.ObjectId, ref: 'ApiKey', required: true },
+    keyId: { type: Schema.Types.ObjectId, ref: 'ApiKey' }, // legacy pasted-key accounts only
+    connectionId: { type: Schema.Types.ObjectId, ref: 'ZernioConnection', index: true },
     externalId: { type: String, required: true }, // provider account id (never shown)
     platform: { type: String, required: true },
     handle: String,
@@ -52,8 +53,35 @@ const socialSchema = new Schema(
   },
   opts,
 );
-socialSchema.index({ keyId: 1, externalId: 1 }, { unique: true });
+socialSchema.index({ keyId: 1, externalId: 1 }, { unique: true, partialFilterExpression: { keyId: { $exists: true } } });
+socialSchema.index({ connectionId: 1, externalId: 1 }, { unique: true, partialFilterExpression: { connectionId: { $exists: true } } });
 export const SocialAccount = mongoose.model('SocialAccount', socialSchema);
+
+/** A user's own Zernio OAuth authorization (one Zernio workspace). Tokens are AES-256-GCM encrypted. */
+const zernioConnSchema = new Schema(
+  {
+    userId: { type: Schema.Types.ObjectId, ref: 'User', index: true, required: true },
+    workspaceId: String,
+    accessEnc: { type: String, required: true },
+    refreshEnc: { type: String, required: true },
+    accessExpiresAt: { type: Date, required: true },
+    scope: { type: String, default: '' },
+    status: { type: String, enum: ['active', 'needs_reauth', 'revoked'], default: 'active' },
+    notifiedReauth: { type: Boolean, default: false },
+  },
+  opts,
+);
+export const ZernioConnection = mongoose.model('ZernioConnection', zernioConnSchema);
+
+/** One pending OAuth authorization. Single use, expires after 10 minutes. */
+const oauthStateSchema = new Schema({
+  state: { type: String, required: true, unique: true },
+  verifierEnc: { type: String, required: true },
+  userId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+  chatId: { type: String, default: '' },
+  expiresAt: { type: Date, required: true, index: { expires: 0 } },
+});
+export const OAuthState = mongoose.model('OAuthState', oauthStateSchema);
 
 const mediaSchema = new Schema(
   {

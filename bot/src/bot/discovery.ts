@@ -2,6 +2,7 @@ import { InlineKeyboard } from 'grammy';
 import { Cache, type UserDoc } from '../db/models/index.js';
 import { getProfile, getUserVideos, searchVideos, OmkarError, type VideoItem } from '../providers/omkar.js';
 import { NeedKeyError, omkarKeyFor } from '../services/keys.js';
+import { log } from '../util/logger.js';
 import { PLATFORM_LABEL, type Platform } from '../util/urls.js';
 import { cache, clip, esc, fmt, platformKeyboard, requireUser, setState, type Ctx } from './context.js';
 
@@ -12,8 +13,9 @@ export async function withOmkar<T>(ctx: Ctx, u: UserDoc, fn: (key: string) => Pr
   try { return await fn(await omkarKeyFor(u._id)); }
   catch (e) {
     const msg = e instanceof Error ? e.message : 'Unexpected error';
+    if (!(e instanceof NeedKeyError)) log.warn({ err: msg, status: (e as OmkarError).status }, 'omkar request failed');
     if (e instanceof NeedKeyError) await ctx.reply('You need an Omkar key to search and download. It is free and takes about 2 minutes.', { reply_markup: new InlineKeyboard().text('Set Omkar key', 'go:setkey').row().text('How do I get a key?', 'ht:omkar') });
-    else await ctx.reply(esc(msg));
+    else await ctx.reply(msg);
     return null;
   }
 }
@@ -31,6 +33,12 @@ export async function askSearchPlatform(ctx: Ctx, u: UserDoc, q: string) {
 export async function runSearch(ctx: Ctx, u: UserDoc, platform: Platform, ref: string) {
   const c = await Cache.findById(ref); if (!c) return ctx.reply('Expired, please search again.');
   const q = (c.payload as any).q as string;
+  // X has no keyword search: treat the text as an exact username.
+  if (platform === 'twitter') {
+    const handle = q.replace(/^@/, '').replace(/\s+/g, '');
+    if (!/^\w{1,15}$/.test(handle)) return ctx.reply('X search needs an exact username, like @NASA. Keyword search is not available for X, but you can also paste a post link.');
+    return runProfile(ctx, u, 'twitter', handle, false);
+  }
   const page = await withOmkar(ctx, u, (k) => searchVideos(platform, q, k));
   if (!page) return;
   await showResults(ctx, u, { platform, items: page.items, next: page.next, src: { type: 'search', q } }, 0, false);
@@ -76,7 +84,8 @@ export async function showResults(ctx: Ctx, u: UserDoc, r: Results, page: number
   const kb = new InlineKeyboard();
   const lines = slice.map((v, j) => {
     const i = page * PAGE + j;
-    kb.text(`Download ${i + 1}`, `dl:${ref}:${i}`).text(`Import ${i + 1}`, `im:${ref}:${i}`).url(`Open ${i + 1}`, v.url).row();
+    if (v.isVideo === false) kb.url(`Open ${i + 1}`, v.url).row();
+    else kb.text(`Download ${i + 1}`, `dl:${ref}:${i}`).text(`Import ${i + 1}`, `im:${ref}:${i}`).url(`Open ${i + 1}`, v.url).row();
     return `<b>${i + 1}.</b> ${esc(clip(v.title, 90))}\n   Views ${fmt(v.views)} · Likes ${fmt(v.likes)}${v.author ? ` · @${esc(v.author)}` : ''}`;
   });
   const hasNext = (page + 1) * PAGE < r.items.length;

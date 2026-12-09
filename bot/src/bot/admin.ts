@@ -1,12 +1,17 @@
 import { InlineKeyboard } from 'grammy';
-import { ApiKey, Cache, Media, Otp, Post, SocialAccount, Usage, User } from '../db/models/index.js';
+import { ApiKey, Cache, Media, OAuthState, Otp, Post, SocialAccount, Usage, User, ZernioConnection } from '../db/models/index.js';
 import { adminIds } from '../config/env.js';
 import { adminList } from './commands.js';
 import { deleteVideo } from '../providers/cloudinary.js';
 import { deletePost } from '../providers/zernio.js';
-import { zernioKey } from '../services/keys.js';
+import { zernioAuthFor } from '../services/zernioAuth.js';
+import { revokeRefreshToken } from '../providers/zernioOAuth.js';
+import { decrypt } from '../util/crypto.js';
 import { log } from '../util/logger.js';
-import { esc, type Ctx } from './context.js';
+import { detectUrl } from '../util/urls.js';
+import { resolveMedia } from '../providers/omkar.js';
+import { esc, requireUser, type Ctx } from './context.js';
+import { withOmkar } from './discovery.js';
 
 /** Admin = Telegram ID listed in ADMIN_TELEGRAM_IDS. Everyone else is ignored silently. */
 export const isAdmin = (ctx: Ctx) => !!ctx.from && adminIds.includes(String(ctx.from.id));
@@ -24,7 +29,7 @@ const mb = (n: number) => (n / 1048576).toFixed(1) + ' MB';
 export async function cmdAdmin(ctx: Ctx) {
   if (!isAdmin(ctx)) return;
   await ctx.reply(
-    '<b>Admin</b>\n\n/admin_stats – how the tool is performing\n/admin_users – recent users\n/admin_delete &lt;email&gt; – delete a user and ALL their data',
+    '<b>Admin</b>\n\n/admin_stats – how the tool is performing\n/admin_users – recent users\n/admin_delete &lt;email&gt; – delete a user and ALL their data\n/admin_probe &lt;link&gt; – test whether the server can download a post',
     { parse_mode: 'HTML' },
   );
 }
@@ -38,7 +43,7 @@ export async function cmdAdminStats(ctx: Ctx) {
     User.countDocuments({ telegramId: { $exists: true, $ne: null } }),
     User.countDocuments({ createdAt: { $gte: since } }),
     ApiKey.countDocuments({ kind: 'omkar' }),
-    ApiKey.countDocuments({ kind: 'zernio' }),
+    ZernioConnection.countDocuments({ status: 'active' }),
     SocialAccount.countDocuments({ status: { $ne: 'removed' } }),
     Media.countDocuments(),
     Media.countDocuments({ createdAt: { $gte: since } }),
@@ -53,7 +58,7 @@ export async function cmdAdminStats(ctx: Ctx) {
   await ctx.reply(
     `<b>Rello stats</b>\n\n` +
     `<b>Users</b>: ${users} (${linked} linked to Telegram, +${newUsers} in 7 days)\n` +
-    `Omkar keys added: ${ownKeys} · publishing keys: ${zKeys}\n` +
+    `Omkar keys added: ${ownKeys} · Zernio connections: ${zKeys}\n` +
     `Connected accounts: ${accounts}\n\n` +
     `<b>Library</b>: ${media} videos (+${mediaNew} in 7 days), ${mb(mediaBytes[0]?.b ?? 0)}\n\n` +
     `<b>Posts</b>: ${totalPosts} (+${postsNew} in 7 days)\n` +
@@ -103,19 +108,20 @@ export async function deleteUserEverywhere(userId: string) {
   const pending = await Post.find({ userId, status: { $in: ['scheduled', 'publishing'] }, externalPostId: { $exists: true } });
   for (const p of pending) {
     try {
-      const acc = await SocialAccount.findById(p.accountId);
-      if (acc && p.externalPostId) { await deletePost(await zernioKey(acc.keyId), p.externalPostId); report.cancelled++; }
+      const acc = await SocialAccount.findOne({ _id: p.accountId, userId });
+      if (acc && p.externalPostId) { await deletePost(await zernioAuthFor(acc, userId), p.externalPostId); report.cancelled++; }
     } catch (e) { log.warn({ err: String(e) }, 'admin delete: cancel scheduled post failed'); }
   }
+  for (const c of await ZernioConnection.find({ userId })) await revokeRefreshToken(decrypt(c.refreshEnc)).catch(() => {});
   for (const m of await Media.find({ userId })) {
     if (!m.publicId) continue;
     try { await deleteVideo(m.publicId); report.files++; } catch (e) { report.filesFailed++; log.warn({ err: String(e) }, 'admin delete: cloudinary failed'); }
   }
   const [posts, media, accounts, keys] = await Promise.all([
-    Post.deleteMany({ userId }), Media.deleteMany({ userId }), SocialAccount.deleteMany({ userId }), ApiKey.deleteMany({ userId }),
+    Post.deleteMany({ userId }), Media.deleteMany({ userId }), SocialAccount.deleteMany({ userId }), ApiKey.deleteMany({ userId }), ZernioConnection.deleteMany({ userId }),
   ]);
   await Promise.all([
-    Cache.deleteMany({ userId }), Usage.deleteMany({ userId }),
+    Cache.deleteMany({ userId }), Usage.deleteMany({ userId }), OAuthState.deleteMany({ userId }),
     Otp.deleteMany({ $or: [{ email: u.email }, ...(u.telegramId ? [{ telegramId: u.telegramId }] : [])] }),
   ]);
   await User.deleteOne({ _id: userId });
@@ -131,4 +137,26 @@ export async function confirmAdminDelete(ctx: Ctx, userId: string) {
     `Deleted <code>${esc(r.email)}</code>\n\nRemoved: ${r.media} videos (${r.files} Cloudinary files${r.filesFailed ? `, ${r.filesFailed} failed – check Cloudinary` : ''}), ${r.accounts} accounts, ${r.posts} posts, ${r.keys} keys. ${r.cancelled} scheduled posts cancelled.`,
     { parse_mode: 'HTML' },
   );
+}
+
+/** Admin diagnostic: resolve a post link and try each candidate file link from THIS server's network. */
+export async function cmdAdminProbe(ctx: Ctx, arg: string) {
+  if (!isAdmin(ctx)) return;
+  const d = detectUrl(arg);
+  if (!d || d.kind !== 'post') return ctx.reply('Usage: /admin_probe <link to a TikTok, YouTube, Instagram or X post>');
+  const u = await requireUser(ctx); if (!u) return;
+  const m = await withOmkar(ctx, u, (k) => resolveMedia(d.platform, d.url, k));
+  if (!m) return;
+  const lines: string[] = [];
+  for (const [i, link] of [m.url, ...(m.alts ?? [])].entries()) {
+    let host = 'invalid';
+    try { host = new URL(link).host; } catch { /* keep */ }
+    try {
+      const r = await fetch(link, { signal: AbortSignal.timeout(20_000) });
+      await r.body?.cancel().catch(() => {});
+      const len = Number(r.headers.get('content-length')) || 0;
+      lines.push(`${i + 1}. ${esc(host)}: ${r.status} ${esc(r.headers.get('content-type') ?? '')}${len ? ' ' + mb(len) : ''}`);
+    } catch (e) { lines.push(`${i + 1}. ${esc(host)}: ${esc(String(e).slice(0, 60))}`); }
+  }
+  await ctx.reply(`<b>Probe</b> ${d.platform}\n${lines.join('\n')}`, { parse_mode: 'HTML' });
 }

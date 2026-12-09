@@ -43,7 +43,8 @@ export async function userAccounts(userId: unknown) {
 export function platformKeyboard(prefix: string, ref: string) {
   const kb = new InlineKeyboard();
   (['tiktok', 'youtube', 'instagram', 'twitter'] as Platform[]).forEach((p, i) => {
-    kb.text(PLATFORM_LABEL[p], `${prefix}:${p}:${ref}`);
+    // X has no keyword search: in the search picker it is an exact-username lookup.
+    kb.text(prefix === 'sq' && p === 'twitter' ? 'X (username)' : PLATFORM_LABEL[p], `${prefix}:${p}:${ref}`);
     if (i % 2) kb.row();
   });
   return kb;
@@ -62,4 +63,4 @@ export const mainMenu = () =>
     .resized().persistent();
 
 export const setupKb = () =>
-  new InlineKeyboard().text('Set Omkar key', 'go:setkey').row().text('Add publishing account', 'go:connect');
+  new InlineKeyboard().text('Set Omkar key', 'go:setkey').row().text('Connect Zernio', 'go:connect');
