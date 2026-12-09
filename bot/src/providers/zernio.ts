@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { env } from '../config/env.js';
 
 /** How a request is authorized. OAuth connections refresh; legacy pasted keys cannot. */
@@ -31,14 +32,14 @@ export function mapError(status: number, json: any, retryAfter?: string | null):
   return new ZernioError('api', raw || `Zernio error ${status}`, status);
 }
 
-async function call<T = any>(auth: ZernioAuth, method: string, path: string, body?: unknown): Promise<T> {
+async function call<T = any>(auth: ZernioAuth, method: string, path: string, body?: unknown, extra: Record<string, string> = {}): Promise<T> {
   let token = await auth.token();
   for (let attempt = 0; ; attempt++) {
     let res: Response;
     try {
       res = await fetch(`${env.ZERNIO_API_BASE_URL}${path}`, {
         method,
-        headers: { Authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+        headers: { Authorization: `Bearer ${token}`, 'content-type': 'application/json', ...extra },
         body: body ? JSON.stringify(body) : undefined,
         signal: AbortSignal.timeout(30_000),
       });
@@ -71,23 +72,30 @@ export const listAccounts = async (auth: ZernioAuth) => parseAccounts(await call
 
 export interface CreatePostInput {
   caption: string;
-  videoUrl: string;
+  /** public https links; empty for a text-only post */
+  media: { type: 'image' | 'video'; url: string }[];
   accountId: string;
   platform: string;
+  platformSpecificData?: Record<string, unknown>;
   /** local wall-clock "YYYY-MM-DDTHH:mm:ss" + IANA tz; omit for publish now */
   scheduledFor?: string;
   timezone?: string;
 }
 
-export async function createPost(auth: ZernioAuth, i: CreatePostInput) {
+export function buildPostBody(i: CreatePostInput) {
   const body: any = {
     content: i.caption,
-    mediaItems: [{ type: 'video', url: i.videoUrl }],
-    platforms: [{ platform: i.platform, accountId: i.accountId }],
+    platforms: [{ platform: i.platform, accountId: i.accountId, ...(i.platformSpecificData ? { platformSpecificData: i.platformSpecificData } : {}) }],
   };
+  if (i.media.length) body.mediaItems = i.media.map((m) => ({ type: m.type, url: m.url }));
   if (i.scheduledFor) { body.scheduledFor = i.scheduledFor; body.timezone = i.timezone ?? 'UTC'; }
   else body.publishNow = true;
-  const j = await call(auth, 'POST', '/posts', body);
+  return body;
+}
+
+export async function createPost(auth: ZernioAuth, i: CreatePostInput) {
+  // one key per call: a network retry of this exact call cannot double-post
+  const j = await call(auth, 'POST', '/posts', buildPostBody(i), { 'Idempotency-Key': randomUUID() });
   const p = j.post ?? j;
   return { id: String(p._id ?? p.id), status: String(p.status ?? ''), url: p.platforms?.[0]?.platformPostUrl as string | undefined };
 }

@@ -1,0 +1,9 @@
+
+> rello-bot@0.1.0 zernio:check
+> tsx --env-file=.env scripts/zernio-oauth-check.ts
+
+
+Open this URL, sign in to Zernio and tap Allow:
+
+https://zernio.com/oauth/authorize?response_type=code&client_id=late_cid_74cb14255543c5e4689bab20fef954ff49aef36310f7a258f8d028a1bc73ff2c&redirect_uri=http%3A%2F%2Flocalhost%3A3000%2Foauth%2Fzernio%2Fcallback&scope=posts%3Aread+posts%3Awrite+accounts%3Aread+accounts%3Awrite&state=KMT1jYXzfjnvnyCA7End6ZsBIovEiLqX&code_challenge=z6T-LYBLDmcTTbaGaeUBK115QHjCrvg6PSxNGkoF-iI&code_challenge_method=S256
+

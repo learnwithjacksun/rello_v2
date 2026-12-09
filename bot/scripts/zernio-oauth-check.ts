@@ -44,11 +44,21 @@ await probe('auth/verify', async () => `workspace ${(await verifyAccessToken(tok
 const accounts = (await probe('GET /accounts', async () => { const a = await listAccounts(auth); (globalThis as any).__a = a; return `${a.length} account(s)`; })) && (globalThis as any).__a;
 const acc = accounts?.[0];
 if (acc) {
-  await probe(`POST /posts (draft) + DELETE`, async () => {
-    const r = await createPost(auth, { caption: 'Rello OAuth check (draft, safe to ignore)', videoUrl: 'https://res.cloudinary.com/demo/video/upload/dog.mp4', accountId: acc.id, platform: acc.platform, scheduledFor: new Date(Date.now() + 30 * 86400_000).toISOString().slice(0, 19), timezone: 'UTC' });
-    await deletePost(auth, r.id);
-    return 'created then deleted';
-  });
+  const when = new Date(Date.now() + 30 * 86400_000).toISOString().slice(0, 19);
+  const { specificData } = await import('../src/services/platformRules.js');
+  const scenarios: [string, { type: 'image' | 'video'; url: string }[], number, number][] = [
+    ['video', [{ type: 'video', url: 'https://res.cloudinary.com/demo/video/upload/dog.mp4' }], 0, 1],
+    ['image', [{ type: 'image', url: 'https://res.cloudinary.com/demo/image/upload/sample.jpg' }], 1, 0],
+    ['text only', [], 0, 0],
+  ];
+  for (const [name, media, images, videos] of scenarios) {
+    // scheduled 30 days out (never published), then deleted
+    await probe(`${acc.platform}: ${name} post + DELETE`, async () => {
+      const r = await createPost(auth, { caption: 'Rello check (scheduled, deleted right away)', media, accountId: acc.id, platform: acc.platform, platformSpecificData: specificData(acc.platform, { caption: 'Rello check', images, videos }), scheduledFor: when, timezone: 'UTC' });
+      await deletePost(auth, r.id);
+      return 'created then deleted';
+    });
+  }
 } else results.push(['POST /posts', 'SKIPPED (no connected social account in that workspace)']);
 let profileId = '';
 await probe('GET /profiles', async () => {

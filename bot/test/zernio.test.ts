@@ -161,3 +161,49 @@ describe('help copy', () => {
     expect(HELP_PAGES.zernio).not.toMatch(/API Keys|paste the key/i);
   });
 });
+
+describe('platform rules', async () => {
+  const { checkPost, specificData } = await import('../src/services/platformRules.js');
+  const t = (p: string, images: number, videos: number, chars = 10) => checkPost(p, { images, videos, chars });
+  it('text-only posts', () => {
+    expect(t('twitter', 0, 0).ok).toBe(true);
+    expect(t('threads', 0, 0).ok).toBe(true);
+    expect(t('youtube', 0, 0).ok).toBe(false);
+    expect(t('instagram', 0, 0).ok).toBe(false);
+    expect(t('tiktok', 0, 0).ok).toBe(false);
+    expect(t('twitter', 0, 0, 0).ok).toBe(false); // no text and no media
+  });
+  it('images and videos', () => {
+    expect(t('youtube', 1, 0).ok).toBe(false);
+    expect(t('youtube', 0, 1).ok).toBe(true);
+    expect(t('tiktok', 5, 0).ok).toBe(true);
+    expect(t('tiktok', 1, 1).problems.join()).toMatch(/cannot mix/);
+    expect(t('instagram', 3, 0).ok).toBe(true);
+    expect(t('instagram', 0, 2).ok).toBe(false);
+    expect(t('googlebusiness', 0, 1).ok).toBe(false);
+    expect(t('bluesky', 5, 0).ok).toBe(false);
+  });
+  it('character limits', () => {
+    expect(t('threads', 0, 0, 501).ok).toBe(false);
+    expect(t('telegram', 1, 0, 2000).ok).toBe(false);
+    expect(t('telegram', 0, 0, 2000).ok).toBe(true);
+    const x = t('twitter', 0, 0, 400);
+    expect(x.ok).toBe(true); expect(x.warnings.length).toBe(1);
+  });
+  it('unknown platforms are left to Zernio', () => { expect(t('mastodon', 0, 1).ok).toBe(true); });
+  it('builds required platform data', () => {
+    expect(specificData('youtube', { caption: 'My title\nmore', images: 0, videos: 1 })).toMatchObject({ title: 'My title', visibility: 'public' });
+    expect(specificData('tiktok', { caption: '', images: 0, videos: 1 })).toMatchObject({ allowDuet: true, allowStitch: true });
+    expect(specificData('tiktok', { caption: '', images: 2, videos: 0 })).toMatchObject({ mediaType: 'photo' });
+    expect(specificData('discord', { caption: 'x', images: 0, videos: 0, settings: { discordChannelId: '123' } })).toEqual({ channelId: '123' });
+    expect(specificData('twitter', { caption: 'x', images: 0, videos: 0 })).toBeUndefined();
+  });
+  it('post body: text-only has no mediaItems; media keeps order and types', () => {
+    const base = { caption: 'hi', accountId: 'a', platform: 'twitter' };
+    const text = z.buildPostBody({ ...base, media: [] });
+    expect(text.mediaItems).toBeUndefined(); expect(text.publishNow).toBe(true);
+    const m = z.buildPostBody({ ...base, media: [{ type: 'image', url: 'https://a/1.jpg' }, { type: 'image', url: 'https://a/2.jpg' }], scheduledFor: '2027-01-01T10:00:00', timezone: 'Africa/Lagos' });
+    expect(m.mediaItems.map((x: any) => x.type)).toEqual(['image', 'image']);
+    expect(m.publishNow).toBeUndefined(); expect(m.timezone).toBe('Africa/Lagos');
+  });
+});

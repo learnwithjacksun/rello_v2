@@ -2,7 +2,7 @@ import { InlineKeyboard } from 'grammy';
 import { ApiKey, Cache, Media, OAuthState, Otp, Post, SocialAccount, Usage, User, ZernioConnection } from '../db/models/index.js';
 import { adminIds } from '../config/env.js';
 import { adminList } from './commands.js';
-import { deleteVideo } from '../providers/cloudinary.js';
+import { deleteAsset } from '../providers/cloudinary.js';
 import { deletePost } from '../providers/zernio.js';
 import { zernioAuthFor } from '../services/zernioAuth.js';
 import { revokeRefreshToken } from '../providers/zernioOAuth.js';
@@ -115,7 +115,7 @@ export async function deleteUserEverywhere(userId: string) {
   for (const c of await ZernioConnection.find({ userId })) await revokeRefreshToken(decrypt(c.refreshEnc)).catch(() => {});
   for (const m of await Media.find({ userId })) {
     if (!m.publicId) continue;
-    try { await deleteVideo(m.publicId); report.files++; } catch (e) { report.filesFailed++; log.warn({ err: String(e) }, 'admin delete: cloudinary failed'); }
+    try { await deleteAsset(m.publicId, m.kind === 'image' ? 'image' : 'video'); report.files++; } catch (e) { report.filesFailed++; log.warn({ err: String(e) }, 'admin delete: cloudinary failed'); }
   }
   const [posts, media, accounts, keys] = await Promise.all([
     Post.deleteMany({ userId }), Media.deleteMany({ userId }), SocialAccount.deleteMany({ userId }), ApiKey.deleteMany({ userId }), ZernioConnection.deleteMany({ userId }),

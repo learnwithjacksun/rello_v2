@@ -22,7 +22,7 @@ export const HELP_PAGES: Record<string, string> = {
     '<b>1. Link your account</b> – /start, then enter your email and the 6-digit code.\n' +
     '<b>2. Add your Omkar key</b> – /setkey. Free at omkar.cloud (1000 requests/month). It is yours, so you never use anyone else\'s quota.\n' +
     '<b>3. Find content</b> – paste a TikTok / YouTube / Instagram / X link, send a @username, or just type a keyword.\n' +
-    '<b>4. Download or import</b> – sends the video to this chat, saves it to your library.\n' +
+    '<b>4. Download or import</b> – sends the video to this chat, saves it to your library. You can also send me photos and videos to add them.\n' +
     '<b>5. Publish</b> – /connect your own Zernio account, then /publish or /schedule.',
   cmds:
     '<b>Commands</b>\n\n' +
@@ -39,14 +39,20 @@ export const HELP_PAGES: Record<string, string> = {
     'Your Omkar key is encrypted, and I delete your message as soon as I read it. Zernio access is encrypted too, and you can disconnect it any time from /connect.',
   pub:
     '<b>Publishing</b>\n\n' +
-    '1. Import a video () so it is in /library\n' +
-    '2. /publish (now) or /schedule (later)\n' +
-    '3. Pick the video, then tick one or more accounts\n' +
-    '4. Write a caption (or “-” for none)\n' +
+    'You can post <b>text, images and videos</b> to any connected account.\n\n' +
+    '<b>Add media</b>\n' +
+    '• Send me a photo or video (or an image/video file) and it lands in your /library\n' +
+    '• Or import a video from a TikTok, YouTube, Instagram or X link\n' +
+    '• Telegram lets me take files up to 20 MB; use the link import for bigger videos\n\n' +
+    '<b>Post</b>\n' +
+    '1. /publish (now) or /schedule (later)\n' +
+    '2. Tap one or more files in the order you want (several images make a carousel where the platform supports it), or tap <b>Text only</b>\n' +
+    '3. Tick one or more accounts\n' +
+    '4. Write the caption or the text\n' +
     '5. Choose Now or a date &amp; time, then confirm\n\n' +
+    'Before sending I check each account: for example YouTube needs a video, Instagram and TikTok need media, X allows text, and Discord, Reddit and Pinterest ask once for a channel, subreddit or board. Accounts that cannot take the post are skipped and I tell you why.\n\n' +
     'Times use your timezone, so set it first with /timezone (e.g. Africa/Lagos).\n' +
-    '/queue shows scheduled posts and lets you cancel them.\n' +
-    'I message you when a post is published or fails.',
+    '/queue shows scheduled posts and lets you cancel them.',
   omkar:
     '<b>Get your free Omkar key</b> (about 2 minutes)\n\n' +
     '<b>What is it?</b> A key is like a private password that lets this bot look up videos for you. Omkar gives you one for free, and it belongs only to you.\n\n' +

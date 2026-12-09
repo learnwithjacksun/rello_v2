@@ -13,8 +13,9 @@ import {
   cmdLibrary, deleteMedia, doImport, downloadFromResult, importFromDl, importFromResult, sendDownload, startDownload,
 } from './media.js';
 import {
-  accountsNext, cmdPublish, confirmPublish, pickMedia, publishStateText, toggleAccount, when,
+  accountsNext, cmdPublish, confirmPublish, mediaNext, pickMedia, publishStateText, toggleAccount, toggleMedia, when,
 } from './publish.js';
+import { handleUpload } from './upload.js';
 import {
   askCancel, cmdAccounts, cmdDashboard, cmdHelp, helpTopic, sendTutorial, cmdQueue, cmdRecent, cmdTimezone, cmdWorkspaces, doCancel,
   cmdSettings, removeAccount, renameAccount, setTz,
@@ -117,6 +118,8 @@ export function createBot() {
         case 'md': return deleteMedia(ctx, u, b);
         case 'pb': return pickMedia(ctx, u, 'ask', b);
         case 'pp': return pickMedia(ctx, u, b as 'ask' | 'schedule', c2);
+        case 'tm': return toggleMedia(ctx, u, b);
+        case 'tn': return mediaNext(ctx, u);
         case 'ta': return toggleAccount(ctx, u, b);
         case 'pn': return accountsNext(ctx, u);
         case 'pw': return when(ctx, u, b as 'now' | 'sch');
@@ -134,6 +137,9 @@ export function createBot() {
   });
 
   // ---- free text: state machine, then smart routing ----
+  // photos, videos and image/video files become library items
+  bot.on(['message:photo', 'message:video', 'message:animation', 'message:document'], handleUpload);
+
   bot.on('message:text', async (ctx) => {
     const text = ctx.message.text;
     if (text.startsWith('/')) return;

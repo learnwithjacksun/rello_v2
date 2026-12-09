@@ -1,7 +1,7 @@
 import { InlineKeyboard, InputFile } from 'grammy';
 import type { Request, Response } from 'express';
 import { Cache, Media, type UserDoc } from '../db/models/index.js';
-import { uploadVideoFromUrl } from '../providers/cloudinary.js';
+import { deleteAsset, uploadVideoFromUrl } from '../providers/cloudinary.js';
 import { resolveMedia, type MediaResolved, type ResolveHint } from '../providers/omkar.js';
 import { env } from '../config/env.js';
 import { signToken, verifyToken } from '../util/crypto.js';
@@ -143,7 +143,7 @@ export async function doImport(ctx: Ctx, u: UserDoc, platform: Platform, url: st
     const good = await firstReachable(m, platform);
     if (!good) throw new Error('the source refused the download for this video');
     const up = await uploadVideoFromUrl(good, String(u._id));
-    await Media.create({ userId: u._id, url: up.url, publicId: up.publicId, thumb: up.thumb, title: title ?? m.title, sourceUrl: url, sourcePlatform: platform, bytes: up.bytes, duration: up.duration });
+    await Media.create({ userId: u._id, kind: 'video', url: up.url, publicId: up.publicId, thumb: up.thumb, title: title ?? m.title, sourceUrl: url, sourcePlatform: platform, bytes: up.bytes, duration: up.duration });
     await ctx.api.editMessageText(wait.chat.id, wait.message_id, 'Imported. See /library or /publish.');
   } catch (e) {
     log.error({ err: String(e) }, 'import failed');
@@ -156,23 +156,24 @@ export async function cmdLibrary(ctx: Ctx, page = 0, edit = false) {
   const u = await requireUser(ctx); if (!u) return;
   const per = 5;
   const total = await Media.countDocuments({ userId: u._id });
-  if (!total) return ctx.reply('Your library is empty. Import a video to start.', { reply_markup: new InlineKeyboard().text('Import by link', 'go:import') });
+  if (!total) return ctx.reply('Your library is empty. Send me a photo or video file, or import a video by link.', { reply_markup: new InlineKeyboard().text('Import by link', 'go:import') });
   const items = await Media.find({ userId: u._id }).sort({ createdAt: -1 }).skip(page * per).limit(per);
   const kb = new InlineKeyboard();
   const lines = items.map((m, j) => {
     kb.text(`Publish ${page * per + j + 1}`, `pb:${m._id}`).text(`Delete ${page * per + j + 1}`, `md:${m._id}`).row();
-    return `<b>${page * per + j + 1}.</b> ${esc(clip(m.title ?? 'Untitled', 70))} · ${m.bytes ? (m.bytes / 1048576).toFixed(1) + ' MB' : ''}`;
+    return `<b>${page * per + j + 1}.</b> [${m.kind === 'image' ? 'image' : 'video'}] ${esc(clip(m.title ?? 'Untitled', 70))} · ${m.bytes ? (m.bytes / 1048576).toFixed(1) + ' MB' : ''}`;
   });
   if (page > 0) kb.text('◀ Prev', `lb:${page - 1}`);
   if ((page + 1) * per < total) kb.text('Next ▶', `lb:${page + 1}`);
   kb.row().text('Import by link', 'go:import');
-  const text = `<b>Library</b> (${total})\n\n${lines.join('\n')}`;
+  const text = `<b>Library</b> (${total})\n\n${lines.join('\n')}\n\nSend me a photo or video file to add it.`;
   if (edit) await ctx.editMessageText(text, { parse_mode: 'HTML', reply_markup: kb }).catch(() => {});
   else await ctx.reply(text, { parse_mode: 'HTML', reply_markup: kb });
 }
 
 export async function deleteMedia(ctx: Ctx, u: UserDoc, id: string) {
-  await Media.deleteOne({ _id: id, userId: u._id });
+  const m = await Media.findOneAndDelete({ _id: id, userId: u._id });
+  if (m?.publicId) await deleteAsset(m.publicId, m.kind === 'image' ? 'image' : 'video').catch((e) => log.warn({ err: String(e) }, 'cloudinary delete failed'));
   await ctx.answerCallbackQuery({ text: 'Removed from library' });
   await cmdLibrary(ctx, 0, true);
 }

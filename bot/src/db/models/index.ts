@@ -50,6 +50,7 @@ const socialSchema = new Schema(
     handle: String,
     label: { type: String, required: true },
     status: { type: String, default: 'active' },
+    settings: { type: Schema.Types.Mixed, default: {} }, // per-account extras Zernio needs (discord channel, pinterest board, subreddit)
   },
   opts,
 );
@@ -86,6 +87,7 @@ export const OAuthState = mongoose.model('OAuthState', oauthStateSchema);
 const mediaSchema = new Schema(
   {
     userId: { type: Schema.Types.ObjectId, ref: 'User', index: true, required: true },
+    kind: { type: String, enum: ['video', 'image'], default: 'video' },
     url: { type: String, required: true }, // Cloudinary secure_url
     publicId: String,
     thumb: String,
@@ -103,7 +105,8 @@ const postSchema = new Schema(
   {
     userId: { type: Schema.Types.ObjectId, ref: 'User', index: true, required: true },
     accountId: { type: Schema.Types.ObjectId, ref: 'SocialAccount', required: true },
-    mediaId: { type: Schema.Types.ObjectId, ref: 'Media' },
+    mediaId: { type: Schema.Types.ObjectId, ref: 'Media' }, // first item; absent for text-only posts
+    mediaIds: [{ type: Schema.Types.ObjectId, ref: 'Media' }],
     caption: String,
     externalPostId: String,
     scheduledFor: Date,
