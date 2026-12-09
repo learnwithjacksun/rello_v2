@@ -192,9 +192,6 @@ describe('platform rules', async () => {
   });
   it('unknown platforms are left to Zernio', () => { expect(t('mastodon', 0, 1).ok).toBe(true); });
   it('builds required platform data', () => {
-    expect(specificData('youtube', { caption: 'My title\nmore', images: 0, videos: 1 })).toMatchObject({ title: 'My title', visibility: 'public' });
-    expect(specificData('tiktok', { caption: '', images: 0, videos: 1 })).toMatchObject({ allowDuet: true, allowStitch: true });
-    expect(specificData('tiktok', { caption: '', images: 2, videos: 0 })).toMatchObject({ mediaType: 'photo' });
     expect(specificData('discord', { caption: 'x', images: 0, videos: 0, settings: { discordChannelId: '123' } })).toEqual({ channelId: '123' });
     expect(specificData('twitter', { caption: 'x', images: 0, videos: 0 })).toBeUndefined();
   });
@@ -205,5 +202,81 @@ describe('platform rules', async () => {
     const m = z.buildPostBody({ ...base, media: [{ type: 'image', url: 'https://a/1.jpg' }, { type: 'image', url: 'https://a/2.jpg' }], scheduledFor: '2027-01-01T10:00:00', timezone: 'Africa/Lagos' });
     expect(m.mediaItems.map((x: any) => x.type)).toEqual(['image', 'image']);
     expect(m.publishNow).toBeUndefined(); expect(m.timezone).toBe('Africa/Lagos');
+  });
+});
+
+describe('platform options', async () => {
+  const o = await import('../src/services/platformOptions.js');
+  const video = { images: 0, videos: 1 }, photos = { images: 3, videos: 0 };
+  it('offers the right toggles per media type', () => {
+    const keys = (p: string, s: any) => o.optionsFor(p, s).map((x) => x.key);
+    expect(keys('tiktok', video)).toEqual(['privacy', 'comment', 'duet', 'stitch', 'draft']);
+    expect(keys('tiktok', photos)).toEqual(['privacy', 'comment', 'autoMusic', 'draft']);
+    expect(keys('youtube', video)).toEqual(['visibility', 'kids']);
+    expect(keys('instagram', video)).toEqual(['kind', 'shareToFeed']);
+    expect(keys('instagram', photos)).toEqual([]);
+    expect(keys('facebook', video)).toEqual(['kind']);
+    expect(keys('twitter', video)).toEqual([]);
+  });
+  it('tiktok payload carries required privacy and consent only when consent was given', () => {
+    const cfg = o.defaults('tiktok', video);
+    const yes: any = o.buildSpecific('tiktok', cfg, { caption: 'c', shape: video, consent: true });
+    expect(yes.tiktokSettings).toMatchObject({ privacy_level: 'PUBLIC_TO_EVERYONE', allow_comment: true, allow_duet: true, allow_stitch: true, content_preview_confirmed: true, express_consent_given: true, media_type: 'video' });
+    const no: any = o.buildSpecific('tiktok', cfg, { caption: 'c', shape: video });
+    expect(no.tiktokSettings.content_preview_confirmed).toBe(false);
+  });
+  it('tiktok photos get a description and optional auto music; video music needs a track and no draft', () => {
+    const p: any = o.buildSpecific('tiktok', { ...o.defaults('tiktok', photos), autoMusic: true }, { caption: 'cap', shape: photos, consent: true });
+    expect(p.tiktokSettings).toMatchObject({ media_type: 'photo', description: 'cap', auto_add_music: true });
+    expect(p.tiktokSettings.allow_duet).toBeUndefined();
+    const v: any = o.buildSpecific('tiktok', o.defaults('tiktok', video), { caption: '', shape: video, consent: true, music: { id: 'm1' } });
+    expect(v.tiktokSettings.musicSoundInfo).toEqual({ musicSoundId: 'm1' });
+    const d: any = o.buildSpecific('tiktok', { ...o.defaults('tiktok', video), draft: true }, { caption: '', shape: video, consent: true, music: { id: 'm1' } });
+    expect(d.tiktokSettings.musicSoundInfo).toBeUndefined(); expect(d.tiktokSettings.draft).toBe(true);
+  });
+  it('uses the creator\'s own privacy levels when given', () => {
+    const dyn = { privacy: [{ value: 'SELF_ONLY', label: 'Only me' }] };
+    expect(o.defaults('tiktok', video, dyn).privacy).toBe('SELF_ONLY');
+  });
+  it('youtube title, instagram story and facebook reel', () => {
+    expect(o.buildSpecific('youtube', { visibility: 'unlisted' }, { caption: 'Line one\nrest', shape: video })).toMatchObject({ title: 'Line one', visibility: 'unlisted', madeForKids: false });
+    expect(o.buildSpecific('youtube', { title: 'Mine' }, { caption: 'x', shape: video })).toMatchObject({ title: 'Mine' });
+    expect(o.buildSpecific('instagram', { kind: 'story' }, { caption: '', shape: video })).toEqual({ contentType: 'story' });
+    expect(o.buildSpecific('facebook', { kind: 'reel' }, { caption: '', shape: video })).toEqual({ contentType: 'reel' });
+    expect(o.buildSpecific('facebook', { kind: 'feed' }, { caption: '', shape: video })).toBeUndefined();
+  });
+  it('parses tiktok creator info and music', async () => {
+    const zz = await import('../src/providers/zernio.js');
+    expect(zz.parseCreatorInfo({ privacyLevels: [{ value: 'SELF_ONLY', label: 'Only me' }], creator: { nickname: 'n' } }).privacy).toEqual([{ value: 'SELF_ONLY', label: 'Only me' }]);
+    expect(zz.parseMusic({ tracks: [{ id: 'a', clip: { id: 'c1' }, title: 'Song' }, { title: 'no id' }] })).toEqual([{ id: 'c1', title: 'Song' }]);
+  });
+});
+
+describe('scheduler calendar', async () => {
+  const t = await import('../src/util/time.js');
+  const now = { y: 2026, m: 12, d: 9, h: 14, min: 32 };
+  it('offers only future years, months, days', () => {
+    expect(t.yearsAvailable(now)).toEqual([2026, 2027]);
+    expect(t.monthsAvailable(2026, now)).toEqual([12]);
+    expect(t.monthsAvailable(2027, now)).toHaveLength(12);
+    expect(t.daysAvailable(2026, 12, now)[0]).toBe(9);
+    expect(t.daysAvailable(2027, 2, now)).toHaveLength(28);
+    expect(t.daysAvailable(2028, 2, { ...now, y: 2027 })).toHaveLength(29);
+  });
+  it('limits hours and minutes on today only', () => {
+    expect(t.hoursAvailable(2026, 12, 9, now)[0]).toBe(14);
+    expect(t.hoursAvailable(2026, 12, 10, now)).toHaveLength(24);
+    expect(t.minutesAvailable(2026, 12, 9, 14, now)[0]).toBe(35);
+    expect(t.minutesAvailable(2026, 12, 9, 15, now)[0]).toBe(0);
+  });
+  it('converts 12h to 24h and formats both clocks', () => {
+    expect(t.to24(12, false)).toBe(0); expect(t.to24(12, true)).toBe(12); expect(t.to24(3, true)).toBe(15); expect(t.to24(9, false)).toBe(9);
+    expect(t.localString(2026, 12, 9, 7, 5)).toBe('2026-12-09T07:05:00');
+    expect(t.formatLocal(2026, 12, 25, 18, 30, '12')).toBe('25 December 2026, 6:30 PM');
+    expect(t.formatLocal(2026, 12, 25, 0, 0, '24')).toBe('25 December 2026, 00:00');
+  });
+  it('reads the wall clock in a timezone', () => {
+    const n = t.nowIn('Africa/Lagos', new Date('2026-12-09T23:30:00Z'));
+    expect(n).toMatchObject({ y: 2026, m: 12, d: 10, h: 0, min: 30 });
   });
 });

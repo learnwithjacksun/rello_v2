@@ -112,3 +112,29 @@ export function parsePost(j: any) {
 }
 export const getPost = async (auth: ZernioAuth, id: string) => parsePost(await call(auth, 'GET', `/posts/${id}`));
 export const deletePost = async (auth: ZernioAuth, id: string) => { await call(auth, 'DELETE', `/posts/${id}`); };
+
+// ---------- TikTok helpers (docs.zernio.com/platforms/tiktok) ----------
+export interface TikTokCreatorInfo { privacy: { value: string; label: string }[]; nickname?: string; canPostMore?: boolean }
+
+export function parseCreatorInfo(j: any): TikTokCreatorInfo {
+  const levels: any[] = j?.privacyLevels ?? [];
+  return {
+    privacy: levels.map((l) => ({ value: String(l.value ?? l), label: String(l.label ?? l.value ?? l) })).filter((l) => l.value),
+    nickname: j?.creator?.nickname,
+    canPostMore: j?.creator?.canPostMore,
+  };
+}
+/** The privacy levels this specific TikTok account allows. */
+export async function tiktokCreatorInfo(auth: ZernioAuth, accountId: string, mediaType: 'video' | 'photo') {
+  return parseCreatorInfo(await call(auth, 'GET', `/accounts/${accountId}/tiktok/creator-info?mediaType=${mediaType}`));
+}
+
+export interface MusicTrack { id: string; title: string }
+export function parseMusic(j: any): MusicTrack[] {
+  const arr: any[] = j?.tracks ?? j?.data ?? (Array.isArray(j) ? j : []);
+  return arr.map((t) => ({ id: String(t.clip?.id ?? t.id ?? ''), title: String(t.title ?? t.name ?? t.clip?.title ?? t.clip?.name ?? 'Untitled track') })).filter((t) => t.id);
+}
+/** Commercial Music Library tracks; Zernio only offers this for TikTok Business-app connections. */
+export async function tiktokMusic(auth: ZernioAuth, accountId: string, country = 'US') {
+  return parseMusic(await call(auth, 'GET', `/accounts/${accountId}/tiktok/commercial-music?countryCode=${country}`));
+}

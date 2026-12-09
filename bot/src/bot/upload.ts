@@ -1,5 +1,6 @@
 import { InlineKeyboard } from 'grammy';
-import { Media } from '../db/models/index.js';
+import { Media, User } from '../db/models/index.js';
+import { mediaAddedKb } from './publish.js';
 import { uploadBuffer } from '../providers/cloudinary.js';
 import { env } from '../config/env.js';
 import { log } from '../util/logger.js';
@@ -33,9 +34,16 @@ export async function handleUpload(ctx: Ctx) {
     if (!res.ok) throw new Error(`Telegram file download ${res.status}`);
     const up = await uploadBuffer(Buffer.from(await res.arrayBuffer()), String(u._id), kind);
     const doc = await Media.create({ userId: u._id, kind, url: up.url, publicId: up.publicId, thumb: up.thumb, title, bytes: up.bytes, duration: up.duration });
-    await ctx.api.editMessageText(wait.chat.id, wait.message_id, `Added to your library (${kind}).`, {
-      reply_markup: new InlineKeyboard().text('Publish this', `pb:${doc._id}`).text('Library', 'go:library'),
-    });
+    // mid-publish: attach to the post being built (atomic, so an album of photos arriving at once all land)
+    const inFlow = await User.findOneAndUpdate({ _id: u._id, 'state.step': 'pub_media' }, { $push: { 'state.data.mediaIds': String(doc._id) } }, { new: true });
+    if (inFlow) {
+      const n = ((inFlow.state?.data as any)?.mediaIds ?? []).length;
+      await ctx.api.editMessageText(wait.chat.id, wait.message_id, `Added (${n} file${n > 1 ? 's' : ''} in this post). Send more or continue.`, { reply_markup: mediaAddedKb() });
+    } else {
+      await ctx.api.editMessageText(wait.chat.id, wait.message_id, `Added to your library (${kind}).`, {
+        reply_markup: new InlineKeyboard().text('Publish this', `pb:${doc._id}`).text('Library', 'go:library'),
+      });
+    }
   } catch (e) {
     log.error({ err: String(e).replace(env.TELEGRAM_BOT_TOKEN, '***').slice(0, 200) }, 'upload failed');
     await ctx.api.editMessageText(wait.chat.id, wait.message_id, 'Could not add that file. Try again, or send it as a file instead of a photo.').catch(() => {});

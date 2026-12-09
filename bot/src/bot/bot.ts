@@ -13,8 +13,9 @@ import {
   cmdLibrary, deleteMedia, doImport, downloadFromResult, importFromDl, importFromResult, sendDownload, startDownload,
 } from './media.js';
 import {
-  accountsNext, cmdPublish, confirmPublish, mediaNext, pickMedia, publishStateText, toggleAccount, toggleMedia, when,
+  accountsNext, askTitle, cmdPublish, confirmPublish, confirmSummary, mediaNext, nextCard, pickMedia, pickMusic, publishStateText, setOption, showLibrary, showMusic, toggleAccount, toggleConsent, toggleMedia, when,
 } from './publish.js';
+import { schedStep } from './schedule.js';
 import { handleUpload } from './upload.js';
 import {
   askCancel, cmdAccounts, cmdDashboard, cmdHelp, helpTopic, sendTutorial, cmdQueue, cmdRecent, cmdTimezone, cmdWorkspaces, doCancel,
@@ -118,6 +119,14 @@ export function createBot() {
         case 'md': return deleteMedia(ctx, u, b);
         case 'pb': return pickMedia(ctx, u, 'ask', b);
         case 'pp': return pickMedia(ctx, u, b as 'ask' | 'schedule', c2);
+        case 'pl': return showLibrary(ctx, u);
+        case 'po': return setOption(ctx, u, b, c2);
+        case 'pk': return nextCard(ctx, u);
+        case 'pcon': return toggleConsent(ctx, u);
+        case 'pt': return askTitle(ctx, u);
+        case 'pm': return showMusic(ctx, u);
+        case 'pms': return pickMusic(ctx, u, b);
+        case 'sy': case 'sm': case 'sd': case 'sf': case 'sp': case 'sh': case 'si': return schedStep(ctx, u, a, b, confirmSummary);
         case 'tm': return toggleMedia(ctx, u, b);
         case 'tn': return mediaNext(ctx, u);
         case 'ta': return toggleAccount(ctx, u, b);

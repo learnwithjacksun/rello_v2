@@ -70,8 +70,6 @@ export interface BuildInput { caption: string; images: number; videos: number; s
 export function specificData(platform: string, i: BuildInput): Record<string, unknown> | undefined {
   const first = (i.caption.split('\n')[0] ?? '').trim();
   switch (platform) {
-    case 'youtube': return { title: (first || 'Untitled video').slice(0, 100), visibility: 'public', madeForKids: false };
-    case 'tiktok': return i.videos ? { allowComment: true, allowDuet: true, allowStitch: true } : { mediaType: 'photo', allowComment: true };
     case 'discord': return { channelId: i.settings?.discordChannelId };
     case 'pinterest': return { boardId: i.settings?.pinterestBoardId, title: (first || 'Pin').slice(0, 100) };
     case 'reddit': return { subreddit: i.settings?.redditSubreddit, title: (first || 'Post').slice(0, 300) };

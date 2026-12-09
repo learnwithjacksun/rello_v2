@@ -40,19 +40,21 @@ export const HELP_PAGES: Record<string, string> = {
   pub:
     '<b>Publishing</b>\n\n' +
     'You can post <b>text, images and videos</b> to any connected account.\n\n' +
-    '<b>Add media</b>\n' +
-    '• Send me a photo or video (or an image/video file) and it lands in your /library\n' +
-    '• Or import a video from a TikTok, YouTube, Instagram or X link\n' +
-    '• Telegram lets me take files up to 20 MB; use the link import for bigger videos\n\n' +
-    '<b>Post</b>\n' +
+    '<b>Steps</b>\n' +
     '1. /publish (now) or /schedule (later)\n' +
-    '2. Tap one or more files in the order you want (several images make a carousel where the platform supports it), or tap <b>Text only</b>\n' +
-    '3. Tick one or more accounts\n' +
-    '4. Write the caption or the text\n' +
-    '5. Choose Now or a date &amp; time, then confirm\n\n' +
-    'Before sending I check each account: for example YouTube needs a video, Instagram and TikTok need media, X allows text, and Discord, Reddit and Pinterest ask once for a channel, subreddit or board. Accounts that cannot take the post are skipped and I tell you why.\n\n' +
-    'Times use your timezone, so set it first with /timezone (e.g. Africa/Lagos).\n' +
-    '/queue shows scheduled posts and lets you cancel them.',
+    '2. <b>Send the photos or videos</b> from your device (several are fine, in the order you send them). Or tap Choose from library, or Text only\n' +
+    '3. Tick one or more accounts. Post to as many as you like at once\n' +
+    '4. Write the caption or text\n' +
+    '5. Set the options for each platform you picked (for example TikTok: who can view, comments, duets, music; YouTube: title and visibility; Instagram and Facebook: feed, Reel or Story)\n' +
+    '6. Now, or pick a date step by step: year, month, day, 12-hour or 24-hour time\n' +
+    '7. Confirm\n\n' +
+    '<b>Good to know</b>\n' +
+    '• Telegram lets me take files up to 20 MB. For a bigger video, import it by link\n' +
+    '• Before sending I check each account: YouTube needs a video, Instagram and TikTok need media, X allows text. Accounts that cannot take the post are skipped and I tell you why\n' +
+    '• TikTok asks you to confirm before posting. Music: photo posts can add music automatically; picking a track for a video only works for TikTok Business accounts\n' +
+    '• Discord, Reddit and Pinterest ask once for a channel, subreddit or board\n' +
+    '• Times use your timezone (/timezone)\n' +
+    '• /queue shows scheduled posts and lets you cancel them',
   omkar:
     '<b>Get your free Omkar key</b> (about 2 minutes)\n\n' +
     '<b>What is it?</b> A key is like a private password that lets this bot look up videos for you. Omkar gives you one for free, and it belongs only to you.\n\n' +
