@@ -1,0 +1,15 @@
+ABOUT (BotFather /setabouttext, max 120):
+Search, download and publish TikTok, YouTube, Instagram and X videos without leaving Telegram.
+
+DESCRIPTION (BotFather /setdescription, max 512):
+Rello is your social media desk inside Telegram.
+
+- Search TikTok, YouTube, Instagram and X, or just paste a link
+- Download public videos straight to your phone, where the source allows
+- Save clips to your library
+- Publish or schedule to all your accounts, with names you choose, like "TikTok - Gift"
+- Get a message when a post goes live or fails
+
+You bring your own free keys, so your usage stays yours.
+
+Tap Start to set up in about 30 seconds.
