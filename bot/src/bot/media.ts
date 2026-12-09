@@ -21,7 +21,7 @@ export async function startDownload(ctx: Ctx, u: UserDoc, platform: Platform, ur
   const caption =
     `<b>${PLATFORM_LABEL[platform]}</b> video ready\n${m.title ? esc(clip(m.title, 150)) + '\n' : ''}` +
     `${m.quality ? 'Quality: ' + esc(m.quality) : ''}${m.bytes ? ' · ' + (m.bytes / 1048576).toFixed(1) + ' MB' : ''}`;
-  const kb = new InlineKeyboard().text('⬇ Send to this chat', `dd:${ref}`).text('📥 Import to library', `di:${ref}`).row().url('Open original', url);
+  const kb = new InlineKeyboard().text('Send to this chat', `dd:${ref}`).text('Import to library', `di:${ref}`).row().url('Open original', url);
   if (m.thumb) await ctx.replyWithPhoto(m.thumb, { caption, parse_mode: 'HTML', reply_markup: kb }).catch(() => ctx.reply(caption, { parse_mode: 'HTML', reply_markup: kb }));
   else await ctx.reply(caption, { parse_mode: 'HTML', reply_markup: kb });
 }
@@ -38,7 +38,7 @@ export async function sendDownload(ctx: Ctx, ref: string) {
   const { m, platform } = c.payload as { m: MediaResolved; platform: Platform };
   await ctx.answerCallbackQuery({ text: 'Fetching…' });
   const good = await firstReachable(m);
-  if (!good) return ctx.reply('⚠️ The source refused the download for this video, so I cannot send it. Use “Open original” instead.');
+  if (!good) return ctx.reply('The source refused the download for this video, so I cannot send it. Use “Open original” instead.');
   m.url = good;
   const size = m.bytes ?? (await headSize(m.url));
   if (size && size > TG_LIMIT) return sendLink(ctx, m.url);
@@ -108,7 +108,7 @@ export async function importFromDl(ctx: Ctx, u: UserDoc, ref: string) {
 
 export async function doImport(ctx: Ctx, u: UserDoc, platform: Platform, url: string, title?: string, known?: MediaResolved) {
   await ctx.answerCallbackQuery?.({ text: 'Importing…' }).catch(() => {});
-  const wait = await ctx.reply('📥 Importing to your library…');
+  const wait = await ctx.reply('Importing to your library…');
   try {
     const m = known ?? (await withOmkar(ctx, u, (k) => resolveMedia(platform, url, k)));
     if (!m) return;
@@ -116,10 +116,10 @@ export async function doImport(ctx: Ctx, u: UserDoc, platform: Platform, url: st
     if (!good) throw new Error('the source refused the download for this video');
     const up = await uploadVideoFromUrl(good, String(u._id));
     await Media.create({ userId: u._id, url: up.url, publicId: up.publicId, thumb: up.thumb, title: title ?? m.title, sourceUrl: url, sourcePlatform: platform, bytes: up.bytes, duration: up.duration });
-    await ctx.api.editMessageText(wait.chat.id, wait.message_id, '✅ Imported. See /library or /publish.');
+    await ctx.api.editMessageText(wait.chat.id, wait.message_id, 'Imported. See /library or /publish.');
   } catch (e) {
     log.error({ err: String(e) }, 'import failed');
-    await ctx.api.editMessageText(wait.chat.id, wait.message_id, `❌ Import failed: ${String((e as Error).message).slice(0, 150)}`).catch(() => {});
+    await ctx.api.editMessageText(wait.chat.id, wait.message_id, `Import failed: ${String((e as Error).message).slice(0, 150)}`).catch(() => {});
   }
 }
 
@@ -128,16 +128,17 @@ export async function cmdLibrary(ctx: Ctx, page = 0, edit = false) {
   const u = await requireUser(ctx); if (!u) return;
   const per = 5;
   const total = await Media.countDocuments({ userId: u._id });
-  if (!total) return ctx.reply('Your library is empty. Import a video with the 📥 buttons or /import <link>.');
+  if (!total) return ctx.reply('Your library is empty. Import a video to start.', { reply_markup: new InlineKeyboard().text('Import by link', 'go:import') });
   const items = await Media.find({ userId: u._id }).sort({ createdAt: -1 }).skip(page * per).limit(per);
   const kb = new InlineKeyboard();
   const lines = items.map((m, j) => {
-    kb.text(`📤 Publish ${page * per + j + 1}`, `pb:${m._id}`).text('🗑', `md:${m._id}`).row();
+    kb.text(`Publish ${page * per + j + 1}`, `pb:${m._id}`).text(`Delete ${page * per + j + 1}`, `md:${m._id}`).row();
     return `<b>${page * per + j + 1}.</b> ${esc(clip(m.title ?? 'Untitled', 70))} · ${m.bytes ? (m.bytes / 1048576).toFixed(1) + ' MB' : ''}`;
   });
   if (page > 0) kb.text('◀ Prev', `lb:${page - 1}`);
   if ((page + 1) * per < total) kb.text('Next ▶', `lb:${page + 1}`);
-  const text = `📚 <b>Library</b> (${total})\n\n${lines.join('\n')}`;
+  kb.row().text('Import by link', 'go:import');
+  const text = `<b>Library</b> (${total})\n\n${lines.join('\n')}`;
   if (edit) await ctx.editMessageText(text, { parse_mode: 'HTML', reply_markup: kb }).catch(() => {});
   else await ctx.reply(text, { parse_mode: 'HTML', reply_markup: kb });
 }

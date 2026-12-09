@@ -1,9 +1,10 @@
 import { Bot } from 'grammy';
-import { env } from '../config/env.js';
+import { adminIds, env } from '../config/env.js';
+import { adminList, publicList } from './commands.js';
 import { log } from '../util/logger.js';
 import { detectHandle, detectUrl, type Platform } from '../util/urls.js';
 import { authStateText, beginLink, cmdConnect, cmdDisconnect, cmdSetKey, cmdStart, doDisconnect, unlinkedText } from './auth.js';
-import { clearState, me, requireUser, setState, type Ctx } from './context.js';
+import { MENU_LABELS, clearState, me, requireUser, setState, type Ctx } from './context.js';
 import {
   askProfilePlatform, askSearchPlatform, cmdProfile, cmdSearch, goPage, loadMore, runProfile, runSearch, runVideos,
 } from './discovery.js';
@@ -15,20 +16,10 @@ import {
 } from './publish.js';
 import {
   askCancel, cmdAccounts, cmdDashboard, cmdHelp, helpTopic, sendTutorial, cmdQueue, cmdRecent, cmdTimezone, cmdWorkspaces, doCancel,
-  removeAccount, renameAccount, setTz,
+  cmdSettings, removeAccount, renameAccount, setTz,
 } from './misc.js';
 import { Cache } from '../db/models/index.js';
 import { cmdAdmin, cmdAdminDelete, cmdAdminStats, cmdAdminUsers, confirmAdminDelete } from './admin.js';
-
-const COMMANDS = [
-  ['start', 'Start / link your account'], ['help', 'Show commands'], ['dashboard', 'Account overview'],
-  ['workspaces', 'Workspaces'], ['accounts', 'Connected social accounts'], ['search', 'Search content'],
-  ['profile', 'Creator profile'], ['videos', "Creator's recent videos"], ['download', 'Download a video to Telegram'],
-  ['import', 'Import a video to your library'], ['library', 'Imported media'], ['publish', 'Publish a video'],
-  ['schedule', 'Schedule a post'], ['queue', 'Scheduled posts'], ['recent', 'Recent activity'],
-  ['connect', 'Add a publishing key'], ['setkey', 'Set your Omkar API key'], ['timezone', 'Set timezone'],
-  ['cancel', 'Cancel current action'], ['disconnect', 'Disconnect Telegram'],
-] as const;
 
 const arg = (ctx: Ctx) => String((ctx.match as string) ?? '').trim();
 
@@ -66,6 +57,7 @@ export function createBot() {
   bot.command('connect', cmdConnect);
   bot.command('setkey', cmdSetKey);
   bot.command('timezone', (c) => cmdTimezone(c, arg(c)));
+  bot.command('settings', cmdSettings);
   bot.command('disconnect', cmdDisconnect);
   // Admin commands: not in the public menu; silently ignored for non-admins
   bot.command('admin', cmdAdmin);
@@ -96,6 +88,16 @@ export function createBot() {
           if (b === 'library') return cmdLibrary(ctx);
           if (b === 'publish') return cmdPublish(ctx, 'ask');
           if (b === 'accounts') return cmdAccounts(ctx);
+          if (b === 'setkey') return cmdSetKey(ctx);
+          if (b === 'connect') return cmdConnect(ctx);
+          if (b === 'import') { await setState(u, 'import_url'); return ctx.reply('Paste the post link to import into your library.'); }
+          if (b === 'schedule') return cmdPublish(ctx, 'schedule');
+          if (b === 'queue') return cmdQueue(ctx);
+          if (b === 'settings') return cmdSettings(ctx);
+          if (b === 'timezone') return cmdTimezone(ctx, '');
+          if (b === 'dashboard') return cmdDashboard(ctx);
+          if (b === 'recent') return cmdRecent(ctx);
+          if (b === 'disconnect') return cmdDisconnect(ctx);
           return cmdHelp(ctx);
         case 'sq': return runSearch(ctx, u, b as Platform, c2);
         case 'pf': { const c = await Cache.findById(c2); if (!c) return; const p = c.payload as any; return runProfile(ctx, u, b as Platform, p.handle, !!p.wantVideos); }
@@ -133,6 +135,22 @@ export function createBot() {
     const u = await me(ctx);
     if (!u) { await unlinkedText(ctx, text); return; }
 
+    // Bottom-menu buttons arrive as plain text; they always win over any half-finished step.
+    if ((MENU_LABELS as readonly string[]).includes(text)) {
+      await clearState(u);
+      switch (text) {
+        case 'Search': return cmdSearch(ctx, '');
+        case 'Download': await setState(u, 'download_url'); return ctx.reply('Paste a TikTok, YouTube, Instagram or X post link.');
+        case 'Library': return cmdLibrary(ctx);
+        case 'Publish': return cmdPublish(ctx, 'ask');
+        case 'Schedule': return cmdPublish(ctx, 'schedule');
+        case 'Queue': return cmdQueue(ctx);
+        case 'Accounts': return cmdAccounts(ctx);
+        case 'Settings': return cmdSettings(ctx);
+        default: return cmdHelp(ctx);
+      }
+    }
+
     const step = u.state?.step ?? '';
     if (step) {
       if (await authStateText(ctx, u, text)) return;
@@ -166,5 +184,12 @@ export function createBot() {
   return bot;
 }
 
-export const setCommands = (bot: Bot) =>
-  bot.api.setMyCommands(COMMANDS.map(([command, description]) => ({ command, description })));
+/** Everyone gets the public menu; each admin chat gets public + admin commands. */
+export async function setCommands(bot: Bot) {
+  await bot.api.setMyCommands(publicList());
+  for (const id of adminIds) {
+    // Fails with "chat not found" until that admin has messaged the bot once; /start retries (see syncAdminCommands).
+    await bot.api.setMyCommands(adminList(), { scope: { type: 'chat', chat_id: Number(id) } })
+      .catch((e) => log.warn({ admin: id, err: String(e) }, 'admin command menu not set yet'));
+  }
+}

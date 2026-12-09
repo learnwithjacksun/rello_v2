@@ -6,7 +6,11 @@ const bool = z.enum(['true', 'false']).default('false').transform((v) => v === '
 const schema = z.object({
   NODE_ENV: z.string().default('development'),
   PORT: z.coerce.number().default(3000),
-  PUBLIC_URL: z.string().default(''),
+  // Only the origin is used, so a pasted path like https://x.onrender.com/health or a trailing slash is harmless
+  PUBLIC_URL: z.string().default('').transform((v) => {
+    if (!v.trim()) return '';
+    try { return new URL(v.trim()).origin; } catch { return v.trim().replace(/\/+$/, ''); }
+  }),
   LOG_LEVEL: z.string().default('info'),
   TELEGRAM_BOT_TOKEN: z.string().min(10),
   TELEGRAM_WEBHOOK_SECRET: z.string().default(''),

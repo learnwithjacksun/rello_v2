@@ -11,8 +11,9 @@ const PAGE = 5;
 export async function withOmkar<T>(ctx: Ctx, u: UserDoc, fn: (key: string) => Promise<T>): Promise<T | null> {
   try { return await fn(await omkarKeyFor(u._id)); }
   catch (e) {
-    const msg = e instanceof NeedKeyError || e instanceof OmkarError || e instanceof Error ? e.message : 'Unexpected error';
-    await ctx.reply(`⚠️ ${esc(msg)}`);
+    const msg = e instanceof Error ? e.message : 'Unexpected error';
+    if (e instanceof NeedKeyError) await ctx.reply('You need an Omkar key to search and download. It is free and takes about 2 minutes.', { reply_markup: new InlineKeyboard().text('Set Omkar key', 'go:setkey').row().text('How do I get a key?', 'ht:omkar') });
+    else await ctx.reply(esc(msg));
     return null;
   }
 }
@@ -53,8 +54,8 @@ export async function runProfile(ctx: Ctx, u: UserDoc, platform: Platform, handl
   const text =
     `<b>${esc(p.name ?? p.handle)}</b> · ${PLATFORM_LABEL[platform]} @${esc(p.handle)}\n` +
     (p.bio ? `${esc(clip(p.bio, 200))}\n` : '') +
-    `\n👥 ${fmt(p.followers)} followers · ${fmt(p.following)} following\n🎞 ${fmt(p.posts)} posts · ❤️ ${fmt(p.likes)} likes`;
-  const kb = new InlineKeyboard().text('🎞 Recent videos', `pv:${platform}:${ref}`);
+    `\n${fmt(p.followers)} followers · ${fmt(p.following)} following\n${fmt(p.posts)} posts · ${fmt(p.likes)} likes`;
+  const kb = new InlineKeyboard().text('Recent videos', `pv:${platform}:${ref}`);
   if (p.url) kb.url('Open', p.url);
   if (p.avatar) await ctx.replyWithPhoto(p.avatar, { caption: text, parse_mode: 'HTML', reply_markup: kb }).catch(() => ctx.reply(text, { parse_mode: 'HTML', reply_markup: kb }));
   else await ctx.reply(text, { parse_mode: 'HTML', reply_markup: kb });
@@ -75,14 +76,14 @@ export async function showResults(ctx: Ctx, u: UserDoc, r: Results, page: number
   const kb = new InlineKeyboard();
   const lines = slice.map((v, j) => {
     const i = page * PAGE + j;
-    kb.text(`⬇ ${i + 1}`, `dl:${ref}:${i}`).text(`📥 ${i + 1}`, `im:${ref}:${i}`).url(`🔗 ${i + 1}`, v.url).row();
-    return `<b>${i + 1}.</b> ${esc(clip(v.title, 90))}\n   👁 ${fmt(v.views)} · ❤️ ${fmt(v.likes)}${v.author ? ` · @${esc(v.author)}` : ''}`;
+    kb.text(`Download ${i + 1}`, `dl:${ref}:${i}`).text(`Import ${i + 1}`, `im:${ref}:${i}`).url(`Open ${i + 1}`, v.url).row();
+    return `<b>${i + 1}.</b> ${esc(clip(v.title, 90))}\n   Views ${fmt(v.views)} · Likes ${fmt(v.likes)}${v.author ? ` · @${esc(v.author)}` : ''}`;
   });
   const hasNext = (page + 1) * PAGE < r.items.length;
   if (page > 0) kb.text('◀ Prev', `pg:${ref}:${page - 1}`);
   if (hasNext) kb.text('Next ▶', `pg:${ref}:${page + 1}`);
   else if (r.next) kb.text('Load more ▶', `mr:${ref}`);
-  const text = `${PLATFORM_LABEL[r.platform]} · ${r.src.type === 'search' ? '“' + esc(r.src.q) + '”' : '@' + esc(r.src.q)}\n(⬇ download to Telegram · 📥 import to library)\n\n${lines.join('\n\n')}`;
+  const text = `${PLATFORM_LABEL[r.platform]} · ${r.src.type === 'search' ? '“' + esc(r.src.q) + '”' : '@' + esc(r.src.q)}\n(Download sends it to this chat. Import saves it to your library.)\n\n${lines.join('\n\n')}`;
   if (edit) await ctx.editMessageText(text, { parse_mode: 'HTML', reply_markup: kb, link_preview_options: { is_disabled: true } }).catch(() => {});
   else await ctx.reply(text, { parse_mode: 'HTML', reply_markup: kb, link_preview_options: { is_disabled: true } });
 }

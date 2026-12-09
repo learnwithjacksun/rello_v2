@@ -19,9 +19,9 @@ export const validTz = (tz: string) => { try { new Intl.DateTimeFormat('en-US', 
 export async function cmdPublish(ctx: Ctx, mode: Mode = 'ask') {
   const u = await requireUser(ctx); if (!u) return;
   const accts = await userAccounts(u._id);
-  if (!accts.length) return ctx.reply('No social accounts yet. Add a Zernio key with /connect first.');
+  if (!accts.length) return ctx.reply('You have no publishing accounts yet.', { reply_markup: new InlineKeyboard().text('Add publishing account', 'go:connect') });
   const items = await Media.find({ userId: u._id }).sort({ createdAt: -1 }).limit(8);
-  if (!items.length) return ctx.reply('Your library is empty. Import a video first (📥 button on search results, or paste a link then “Import”).');
+  if (!items.length) return ctx.reply('Your library is empty. Import a video first.', { reply_markup: new InlineKeyboard().text('Import by link', 'go:import') });
   const kb = new InlineKeyboard();
   items.forEach((m, i) => kb.text(`${i + 1}. ${clip(m.title ?? 'Untitled', 30)}`, `pp:${mode}:${m._id}`).row());
   await ctx.reply(`Pick a video to ${mode === 'schedule' ? 'schedule' : 'publish'}:`, { reply_markup: kb });
@@ -35,7 +35,7 @@ export async function pickMedia(ctx: Ctx, u: UserDoc, mode: Mode, mediaId: strin
 async function renderAccounts(ctx: Ctx, u: UserDoc, d: any, edit: boolean) {
   const accts = await userAccounts(u._id);
   const kb = new InlineKeyboard();
-  accts.forEach((a) => kb.text(`${d.sel.includes(String(a._id)) ? '✅' : '⬜'} ${accountName(a)}`, `ta:${a._id}`).row());
+  accts.forEach((a) => kb.text(`${d.sel.includes(String(a._id)) ? '[x]' : '[ ]'} ${accountName(a)}`, `ta:${a._id}`).row());
   kb.text('Next ▶', 'pn').text('Cancel', 'x');
   const text = 'Choose destination account(s):';
   if (edit) await ctx.editMessageText(text, { reply_markup: kb }).catch(() => ctx.reply(text, { reply_markup: kb }));
@@ -66,7 +66,7 @@ export async function publishStateText(ctx: Ctx, u: UserDoc, text: string): Prom
     if (d.mode === 'schedule') { await setState(u, 'pub_time', { ...d, caption }); await askTime(ctx, u); }
     else {
       await setState(u, 'pub_when', { ...d, caption });
-      await ctx.reply('When?', { reply_markup: new InlineKeyboard().text('🚀 Now', 'pw:now').text('🗓 Schedule', 'pw:sch') });
+      await ctx.reply('When?', { reply_markup: new InlineKeyboard().text('Now', 'pw:now').text('Schedule', 'pw:sch') });
     }
     return true;
   }
@@ -98,9 +98,9 @@ async function confirmSummary(ctx: Ctx, u: UserDoc, d: any) {
   const accts = await SocialAccount.find({ _id: { $in: d.sel } });
   const media = await Media.findById(d.mediaId);
   const text =
-    `<b>Confirm</b>\n🎞 ${esc(clip(media?.title ?? 'Video', 60))}\n📝 ${esc(clip(d.caption || '(no caption)', 120))}\n` +
-    `📍 ${accts.map((a) => esc(accountName(a))).join(', ')}\n⏰ ${d.local ? esc(d.local.replace('T', ' ').slice(0, 16)) + ' ' + esc(u.timezone ?? 'UTC') : 'Publish now'}`;
-  await ctx.reply(text, { parse_mode: 'HTML', reply_markup: new InlineKeyboard().text('✅ Confirm', 'pc').text('✖ Cancel', 'x') });
+    `<b>Confirm</b>\n${esc(clip(media?.title ?? 'Video', 60))}\n${esc(clip(d.caption || '(no caption)', 120))}\n` +
+    `${accts.map((a) => esc(accountName(a))).join(', ')}\n${d.local ? esc(d.local.replace('T', ' ').slice(0, 16)) + ' ' + esc(u.timezone ?? 'UTC') : 'Publish now'}`;
+  await ctx.reply(text, { parse_mode: 'HTML', reply_markup: new InlineKeyboard().text('Confirm', 'pc').text('Cancel', 'x') });
 }
 
 export async function confirmPublish(ctx: Ctx, u: UserDoc) {
@@ -110,7 +110,7 @@ export async function confirmPublish(ctx: Ctx, u: UserDoc) {
   const media = await Media.findById(d.mediaId);
   if (!media) return ctx.editMessageText('That video is gone from your library.');
   const accts = await SocialAccount.find({ _id: { $in: d.sel }, userId: u._id });
-  await ctx.editMessageText('⏳ Sending to your accounts…').catch(() => {});
+  await ctx.editMessageText('Sending to your accounts…').catch(() => {});
   const out: string[] = [];
   for (const a of accts) {
     try {
@@ -124,10 +124,10 @@ export async function confirmPublish(ctx: Ctx, u: UserDoc) {
         scheduledFor: d.whenIso ? new Date(d.whenIso) : undefined, timezone: u.timezone,
         status: d.local ? 'scheduled' : 'publishing', postUrl: r.url,
       });
-      out.push(`✅ ${accountName(a)}${d.local ? ' scheduled' : ' sent'}`);
+      out.push(`${accountName(a)}${d.local ? ' scheduled' : ' sent'}`);
     } catch (e) {
       await Post.create({ userId: u._id, accountId: a._id, mediaId: media._id, caption: d.caption, status: 'failed', error: String((e as Error).message).slice(0, 200), notified: true });
-      out.push(`❌ ${accountName(a)}: ${String((e as Error).message).slice(0, 100)}`);
+      out.push(`${accountName(a)}: ${String((e as Error).message).slice(0, 100)}`);
     }
   }
   await ctx.reply(out.join('\n') + '\n\nTrack with /queue and /recent.');

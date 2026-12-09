@@ -1,4 +1,4 @@
-import { Context, InlineKeyboard } from 'grammy';
+import { Context, InlineKeyboard, Keyboard } from 'grammy';
 import { Cache, SocialAccount, User, type UserDoc } from '../db/models/index.js';
 import { PLATFORM_LABEL, type Platform } from '../util/urls.js';
 
@@ -50,4 +50,16 @@ export function platformKeyboard(prefix: string, ref: string) {
 }
 
 export const confirmKb = (yes: string, no = 'x') =>
-  new InlineKeyboard().text('✅ Confirm', yes).text('✖ Cancel', no);
+  new InlineKeyboard().text('Confirm', yes).text('Cancel', no);
+
+/** Persistent bottom menu. Labels are matched exactly when the user taps them. */
+export const MENU_LABELS = ['Search', 'Download', 'Library', 'Publish', 'Schedule', 'Queue', 'Accounts', 'Settings', 'Help'] as const;
+export const mainMenu = () =>
+  new Keyboard()
+    .text('Search').text('Download').text('Library').row()
+    .text('Publish').text('Schedule').text('Queue').row()
+    .text('Accounts').text('Settings').text('Help')
+    .resized().persistent();
+
+export const setupKb = () =>
+  new InlineKeyboard().text('Set Omkar key', 'go:setkey').row().text('Add publishing account', 'go:connect');

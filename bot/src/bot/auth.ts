@@ -6,37 +6,33 @@ import { saveOmkarKey } from '../services/keys.js';
 import { encrypt, randomOtp, sha256 } from '../util/crypto.js';
 import { PLATFORM_LABEL, type Platform } from '../util/urls.js';
 import { log } from '../util/logger.js';
-import { clearState, esc, me, requireUser, setState, type Ctx } from './context.js';
+import { syncAdminCommands } from './admin.js';
+import { clearState, esc, mainMenu, me, requireUser, setState, setupKb, type Ctx } from './context.js';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 // ---------- /start, welcome + CTA, email OTP ----------
 const WELCOME_NEW =
-  '👋 <b>Welcome to Rello</b>\n\n' +
+  '<b>Welcome to Rello</b>\n\n' +
   'Your social media companion inside Telegram:\n' +
-  '🔎 Search TikTok, YouTube, Instagram &amp; X\n' +
-  '⬇️ Download videos straight to your phone\n' +
-  '📥 Import clips to your library\n' +
-  '📤 Publish &amp; schedule to all your accounts\n\n' +
+  'Search TikTok, YouTube, Instagram &amp; X\n' +
+  'Download videos straight to your phone\n' +
+  'Import clips to your library\n' +
+  'Publish &amp; schedule to all your accounts\n\n' +
   'It takes 30 seconds to get set up.';
 
-export const homeKeyboard = () =>
-  new InlineKeyboard()
-    .text('🔎 Search', 'go:search').text('⬇️ Download', 'go:download').row()
-    .text('📚 Library', 'go:library').text('📤 Publish', 'go:publish').row()
-    .text('🔗 Accounts', 'go:accounts').text('❓ Help', 'go:help');
-
 export async function cmdStart(ctx: Ctx) {
+  await syncAdminCommands(ctx);
   const u = await me(ctx);
   if (u) {
     return ctx.reply(
-      `Welcome back 👋 Linked as <b>${esc(u.email)}</b>.\n\nPaste a TikTok / YouTube / Instagram / X link to download it, or pick an option:`,
-      { parse_mode: 'HTML', reply_markup: homeKeyboard() },
+      `Welcome back. Linked as <b>${esc(u.email)}</b>.\n\nPaste a TikTok / YouTube / Instagram / X link to download it, or use the menu below.`,
+      { parse_mode: 'HTML', reply_markup: mainMenu() },
     );
   }
   await ctx.reply(WELCOME_NEW, {
     parse_mode: 'HTML',
-    reply_markup: new InlineKeyboard().text('🚀 Get started', 'begin'),
+    reply_markup: new InlineKeyboard().text('Get started', 'begin'),
   });
 }
 
@@ -45,7 +41,7 @@ export async function beginLink(ctx: Ctx) {
   const tgId = String(ctx.from!.id);
   await Otp.deleteMany({ telegramId: tgId });
   await Otp.create({ email: '', telegramId: tgId, chatId: String(ctx.chat!.id), expiresAt: new Date(Date.now() + 30 * 60_000) });
-  await ctx.reply('📧 Send me your <b>email address</b> to create or link your account. I will email you a 6-digit code.', { parse_mode: 'HTML' });
+  await ctx.reply('Send me your <b>email address</b> to create or link your account. I will email you a 6-digit code.', { parse_mode: 'HTML' });
 }
 
 /** Handles free text for unlinked users. Returns true if consumed. */
@@ -87,10 +83,8 @@ export async function unlinkedText(ctx: Ctx, text: string): Promise<boolean> {
     { upsert: true, new: true },
   );
   await Otp.deleteMany({ telegramId: tgId });
-  await ctx.reply(
-    `✅ Linked to <b>${esc(user.email)}</b>.\n\nNext steps:\n1. /setkey – add your Omkar Cloud API key (search & downloads)\n2. /connect – add your Zernio key to publish\n\nOr just paste a video link to download it.`,
-    { parse_mode: 'HTML' },
-  );
+  await ctx.reply(`Linked to <b>${esc(user.email)}</b>. Use the menu below any time.`, { parse_mode: 'HTML', reply_markup: mainMenu() });
+  await ctx.reply('Two quick setup steps. Tap a button to start (you can also paste a video link straight away).', { reply_markup: setupKb() });
   return true;
 }
 
@@ -102,7 +96,8 @@ export async function cmdDisconnect(ctx: Ctx) {
 export async function doDisconnect(ctx: Ctx) {
   const u = await me(ctx); if (!u) return;
   await User.updateOne({ _id: u._id }, { $unset: { telegramId: 1, chatId: 1 }, $set: { state: { step: '', data: {} } } });
-  await ctx.editMessageText('Disconnected. Send /start to link again.');
+  await ctx.editMessageText('Disconnected.');
+  await ctx.reply('Send /start any time to link again.', { reply_markup: { remove_keyboard: true } });
 }
 
 // ---------- BYOK: Omkar ----------
@@ -111,7 +106,7 @@ export async function cmdSetKey(ctx: Ctx) {
   await setState(u, 'omkar_key');
   await ctx.reply('Send your <b>Omkar Cloud API key</b>. I will delete your message right after saving it.\n(Free plan: 1000 requests/month at omkar.cloud)', {
     parse_mode: 'HTML',
-    reply_markup: new InlineKeyboard().text('📘 How do I get a key?', 'ht:omkar'),
+    reply_markup: new InlineKeyboard().text('How do I get a key?', 'ht:omkar'),
   });
 }
 
@@ -121,7 +116,7 @@ export async function cmdConnect(ctx: Ctx) {
   await setState(u, 'zernio_key');
   await ctx.reply('Send a <b>Zernio API key</b>. Each Zernio account has its own key, so add one per account set (e.g. one for “Gift”, one for “Jackson”). I will delete your message after reading it.', {
     parse_mode: 'HTML',
-    reply_markup: new InlineKeyboard().text('📘 How do I get a key?', 'ht:zernio'),
+    reply_markup: new InlineKeyboard().text('How do I get a key?', 'ht:zernio'),
   });
 }
 
@@ -134,7 +129,7 @@ export async function authStateText(ctx: Ctx, u: UserDoc, text: string): Promise
     await ctx.deleteMessage().catch(() => {});
     await saveOmkarKey(u._id, text);
     await clearState(u);
-    await ctx.reply('✅ Omkar key saved. Try pasting a video link or /search.');
+    await ctx.reply('Omkar key saved. Try pasting a video link or /search.');
     return true;
   }
 
@@ -142,7 +137,7 @@ export async function authStateText(ctx: Ctx, u: UserDoc, text: string): Promise
     await ctx.deleteMessage().catch(() => {});
     let accounts;
     try { accounts = await listAccounts(text.trim()); }
-    catch (e) { await ctx.reply(`❌ That key did not work: ${esc(String((e as Error).message))}\nSend another or /cancel.`); return true; }
+    catch (e) { await ctx.reply(`That key did not work: ${esc(String((e as Error).message))}\nSend another or /cancel.`); return true; }
     if (!accounts.length) { await clearState(u); await ctx.reply('That key has no connected social accounts yet. Connect some in Zernio, then run /connect again.'); return true; }
     const key = await ApiKey.create({ userId: u._id, kind: 'zernio', label: `Zernio ${accounts.length}`, enc: encrypt(text.trim()) });
     const queue = accounts.map((a) => ({ keyId: String(key._id), id: a.id, platform: a.platform, handle: a.handle }));
@@ -163,14 +158,14 @@ export async function authStateText(ctx: Ctx, u: UserDoc, text: string): Promise
     );
     queue.shift();
     if (queue.length) { await setState(u, 'zernio_label', { queue }); await askLabel(ctx, queue[0]); }
-    else { await clearState(u); await ctx.reply('✅ All accounts saved. See them with /accounts, then /publish.'); }
+    else { await clearState(u); await ctx.reply('All accounts saved. See them with /accounts, then /publish.'); }
     return true;
   }
 
   if (step === 'rename_account') {
     await SocialAccount.updateOne({ _id: data.id, userId: u._id }, { $set: { label: text.trim().slice(0, 30) } });
     await clearState(u);
-    await ctx.reply('✅ Renamed. /accounts');
+    await ctx.reply('Renamed. /accounts');
     return true;
   }
   return false;

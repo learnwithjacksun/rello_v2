@@ -27,7 +27,7 @@ export function startPostPoller(api: Api) {
           if (!p.notified) {
             const u = await User.findById(p.userId);
             if (u?.chatId) await api.sendMessage(u.chatId,
-              next === 'published' ? `✅ Published to ${accountName(acc)}${p.postUrl ? `\n${p.postUrl}` : ''}` : `❌ Failed on ${accountName(acc)}${r.error ? `: ${r.error}` : ''}`).catch(() => {});
+              next === 'published' ? `Published to ${accountName(acc)}${p.postUrl ? `\n${p.postUrl}` : ''}` : `Failed on ${accountName(acc)}${r.error ? `: ${r.error}` : ''}`).catch(() => {});
             p.notified = true;
           }
           await p.save();

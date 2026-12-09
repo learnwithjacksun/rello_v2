@@ -71,7 +71,7 @@ function mapItem(platform: Platform, v: any): VideoItem {
     platform,
     id: String(v.id ?? v.code ?? ''),
     url: str(v.link, v.url) ?? '',
-    title: v.type === 'photo' ? `🖼 ${base}` : base,
+    title: v.type === 'photo' ? `(photo) ${base}` : base,
     thumb: str(v.cover, v.thumbnail, v.thumbnail_url, v.image, v.media?.[0]?.image),
     views: num(s.views, s.play_count, s.view_count, v.view_count, v.views, v.play_count),
     likes: num(s.likes, s.like_count, v.likes, v.like_count),

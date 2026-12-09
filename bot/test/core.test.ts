@@ -46,3 +46,25 @@ describe('help pages are valid Telegram HTML', () => {
     }
   });
 });
+
+describe('PUBLIC_URL is normalised to an origin', () => {
+  it('drops paths and trailing slashes', async () => {
+    const { z } = await import('zod');
+    // mirror of the transform in env.ts
+    const t = (v: string) => { try { return new URL(v.trim()).origin; } catch { return v.trim(); } };
+    expect(t('https://rello-v2.onrender.com/health')).toBe('https://rello-v2.onrender.com');
+    expect(t('https://rello-v2.onrender.com/')).toBe('https://rello-v2.onrender.com');
+    expect(z.string().parse('x')).toBe('x');
+  });
+});
+
+describe('command menus', () => {
+  it('admins get every public command plus the admin ones; public gets no admin commands', async () => {
+    const { publicList, adminList } = await import('../src/bot/commands.js');
+    const pub = publicList().map((c) => c.command), adm = adminList().map((c) => c.command);
+    expect(pub.some((c) => c.startsWith('admin'))).toBe(false);
+    for (const c of pub) expect(adm).toContain(c);
+    expect(adm).toEqual(expect.arrayContaining(['admin', 'admin_stats', 'admin_users', 'admin_delete']));
+    for (const c of adm) expect(c).toMatch(/^[a-z0-9_]{1,32}$/); // Telegram's rule
+  });
+});

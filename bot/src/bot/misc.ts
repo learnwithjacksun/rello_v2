@@ -9,45 +9,46 @@ import { validTz } from './publish.js';
 // ---------- /help: an orientation menu, not just a command list ----------
 export const HELP_PAGES: Record<string, string> = {
   main:
-    '👋 <b>Rello help</b>\n\n' +
+    '<b>Rello help</b>\n\n' +
     'Rello finds videos, downloads them, saves the ones you like, and posts them to your social accounts, all from this chat.\n\n' +
     '<b>Quick start</b>\n' +
-    '1. /setkey – add your free Omkar key (powers search &amp; downloads)\n' +
+    '1. Settings, then Set Omkar key (powers search &amp; downloads)\n' +
     '2. Paste a video link, or /search something\n' +
-    '3. /connect – add a publishing key to post to your accounts\n\n' +
-    'Pick a topic below 👇',
+    '3. Settings, then Add publishing account (to post)\n\n' +
+    'Everything is also available from the menu buttons at the bottom of the chat. Typed commands work too.\n\n' +
+    'Pick a topic below ',
   start:
-    '🚀 <b>Quick start</b>\n\n' +
+    '<b>Quick start</b>\n\n' +
     '<b>1. Link your account</b> – /start, then enter your email and the 6-digit code.\n' +
     '<b>2. Add your Omkar key</b> – /setkey. Free at omkar.cloud (1000 requests/month). It is yours, so you never use anyone else\'s quota.\n' +
     '<b>3. Find content</b> – paste a TikTok / YouTube / Instagram / X link, send a @username, or just type a keyword.\n' +
-    '<b>4. Download or import</b> – ⬇ sends the video to this chat, 📥 saves it to your library.\n' +
+    '<b>4. Download or import</b> – sends the video to this chat, saves it to your library.\n' +
     '<b>5. Publish</b> – /connect your accounts, then /publish or /schedule.',
   cmds:
-    '📖 <b>Commands</b>\n\n' +
+    '<b>Commands</b>\n\n' +
     '<b>Find</b>\n/search – keywords\n/profile – creator stats\n/videos – creator\'s recent videos\n\n' +
     '<b>Get</b>\n/download – send a video to this chat\n/import – save a video to your library\n/library – your saved videos\n\n' +
     '<b>Post</b>\n/publish – post now\n/schedule – post later\n/queue – scheduled posts (cancel here)\n/recent – recent activity\n\n' +
     '<b>Set up</b>\n/accounts – your connected accounts\n/connect – add a publishing key\n/setkey – your Omkar key\n/timezone – for scheduling\n/dashboard – overview\n/disconnect – unlink Telegram\n/cancel – stop what you are doing\n\n' +
-    '💡 You rarely need commands: links, @usernames and keywords work on their own.',
+    'You rarely need commands: links, @usernames and keywords work on their own.',
   keys:
-    '🔑 <b>Your keys</b>\n\n' +
+    '<b>Your keys</b>\n\n' +
     '<b>Omkar key</b> (/setkey)\nPowers search, profiles and downloads. Bring your own so your usage is yours alone.\n\n' +
     '<b>Publishing key</b> (/connect)\nEach publishing account set has its own key. Add one per set; you can add several.\n' +
     'After adding, you <b>name each account</b>, e.g. “Gift” and “Jackson”. They show up as <b>TikTok – Gift</b> and <b>TikTok – Jackson</b>, so you always know where a post goes.\n\n' +
-    '🔒 Keys are encrypted, and I delete your message as soon as I read it.',
+    'Keys are encrypted, and I delete your message as soon as I read it.',
   pub:
-    '📤 <b>Publishing</b>\n\n' +
-    '1. Import a video (📥) so it is in /library\n' +
+    '<b>Publishing</b>\n\n' +
+    '1. Import a video () so it is in /library\n' +
     '2. /publish (now) or /schedule (later)\n' +
     '3. Pick the video, then tick one or more accounts\n' +
     '4. Write a caption (or “-” for none)\n' +
     '5. Choose Now or a date &amp; time, then confirm\n\n' +
-    '🕐 Times use your timezone, so set it first with /timezone (e.g. Africa/Lagos).\n' +
-    '🗓 /queue shows scheduled posts and lets you cancel them.\n' +
-    '🔔 I message you when a post is published or fails.',
+    'Times use your timezone, so set it first with /timezone (e.g. Africa/Lagos).\n' +
+    '/queue shows scheduled posts and lets you cancel them.\n' +
+    'I message you when a post is published or fails.',
   omkar:
-    '🔎 <b>Get your free Omkar key</b> (about 2 minutes)\n\n' +
+    '<b>Get your free Omkar key</b> (about 2 minutes)\n\n' +
     '<b>What is it?</b> A key is like a private password that lets this bot look up videos for you. Omkar gives you one for free, and it belongs only to you.\n\n' +
     '<b>Steps</b>\n' +
     '1. On your phone or computer, open your browser and go to <b>omkar.cloud</b>\n' +
@@ -56,12 +57,12 @@ export const HELP_PAGES: Record<string, string> = {
     '4. Inside your account, find the <b>API Key</b> page and open it\n' +
     '5. Copy the long key (tap and hold it, then tap Copy)\n' +
     '6. Come back to this chat, send /setkey, then paste the key and send it\n\n' +
-    '✅ Done! You will see “Omkar key saved”.\n\n' +
+    'Done! You will see “Omkar key saved”.\n\n' +
     '<b>Good to know</b>\n' +
     '• Free plan: 1000 requests a month for each platform (TikTok, Instagram, YouTube, X). A search, profile or download uses 1.\n' +
     '• Never share your key with anyone. I delete your message right after saving it.',
   zernio:
-    '📤 <b>Get your publishing key</b> (about 5 minutes)\n\n' +
+    '<b>Get your publishing key</b> (about 5 minutes)\n\n' +
     '<b>What is it?</b> Zernio is the service that actually posts to your TikTok, Instagram, YouTube and X. You connect your accounts to Zernio once, then give me a key so I can post for you. You only need this to publish, not to search or download.\n\n' +
     '<b>Steps</b>\n' +
     '1. Open your browser and go to <b>zernio.com</b>\n' +
@@ -71,11 +72,11 @@ export const HELP_PAGES: Record<string, string> = {
     '5. Open the <b>API Keys</b> page (zernio.com/dashboard/api-keys) and create a key. Name it “Rello” and choose <b>read and write</b>, because posting needs write access\n' +
     '6. Copy the key (tap and hold, then Copy)\n' +
     '7. Come back here, send /connect, then paste the key and send it\n\n' +
-    '✅ I will list the accounts I found and ask you to <b>give each a nickname</b>, for example “Gift”. It then appears as <b>TikTok – Gift</b>, so you always know where a post is going.\n\n' +
+    'I will list the accounts I found and ask you to <b>give each a nickname</b>, for example “Gift”. It then appears as <b>TikTok – Gift</b>, so you always know where a post is going.\n\n' +
     '<b>More than 2 accounts, or two accounts on the same platform?</b> Make another free Zernio account with a different email, connect the other accounts there, and run /connect again with its key. You can add as many keys as you like.\n\n' +
-    '🔒 Never share your key. I delete your message right after reading it.',
+    'Never share your key. I delete your message right after reading it.',
   faq:
-    '❓ <b>Good to know</b>\n\n' +
+    '<b>Good to know</b>\n\n' +
     '• <b>A download failed?</b> Some sources, TikTok especially, refuse downloads. Tap “Open original” instead.\n' +
     '• <b>Large videos</b> (over ~50 MB) arrive as a link that works for 1 hour.\n' +
     '• <b>X (Twitter)</b> has no keyword search. Send a username or a post link.\n' +
@@ -87,10 +88,10 @@ export const HELP_PAGES: Record<string, string> = {
 const helpKb = (topic: string) => {
   if (topic !== 'main') return new InlineKeyboard().text('◀ Back to help', 'hp:main');
   return new InlineKeyboard()
-    .text('🚀 Quick start', 'hp:start').text('📖 Commands', 'hp:cmds').row()
-    .text('🔑 Your keys', 'hp:keys').text('📤 Publishing', 'hp:pub').row()
-    .text('🔎 Get Omkar key', 'hp:omkar').text('📤 Get publishing key', 'hp:zernio').row()
-    .text('❓ Good to know', 'hp:faq');
+    .text('Quick start', 'hp:start').text('Commands', 'hp:cmds').row()
+    .text('Your keys', 'hp:keys').text('Publishing', 'hp:pub').row()
+    .text('Get Omkar key', 'hp:omkar').text('Get publishing key', 'hp:zernio').row()
+    .text('Good to know', 'hp:faq');
 };
 
 export const cmdHelp = (ctx: Ctx) => ctx.reply(HELP_PAGES.main, { parse_mode: 'HTML', reply_markup: helpKb('main') });
@@ -117,10 +118,21 @@ export async function cmdDashboard(ctx: Ctx) {
     ApiKey.exists({ userId: u._id, kind: 'omkar' }),
   ]);
   await ctx.reply(
-    `📊 <b>Dashboard</b> · ${esc(u.email)}\n\n🔗 Accounts: ${accts}\n📚 Library: ${media}\n🗓 Scheduled: ${sched}\n⚠️ Failed: ${failed}\n` +
-    `🔑 Omkar key: ${hasKey ? 'yours ✅' : env.ALLOW_SHARED_OMKAR ? `shared (${usage?.shared ?? 0}/${env.SHARED_OMKAR_MONTHLY_LIMIT})` : 'missing – /setkey'}\n🕐 Timezone: ${esc(u.timezone ?? 'UTC')}`,
+    `<b>Dashboard</b> · ${esc(u.email)}\n\nAccounts: ${accts}\nLibrary: ${media}\nScheduled: ${sched}\nFailed: ${failed}\n` +
+    `Omkar key: ${hasKey ? 'yours' : env.ALLOW_SHARED_OMKAR ? `shared (${usage?.shared ?? 0}/${env.SHARED_OMKAR_MONTHLY_LIMIT})` : 'missing, add it in Settings'}\nTimezone: ${esc(u.timezone ?? 'UTC')}`,
     { parse_mode: 'HTML' },
   );
+}
+
+export async function cmdSettings(ctx: Ctx) {
+  const u = await requireUser(ctx); if (!u) return;
+  const [hasKey, accts] = await Promise.all([ApiKey.exists({ userId: u._id, kind: 'omkar' }), SocialAccount.countDocuments({ userId: u._id, status: { $ne: 'removed' } })]);
+  const kb = new InlineKeyboard()
+    .text(hasKey ? 'Change Omkar key' : 'Set Omkar key', 'go:setkey').row()
+    .text('Add publishing account', 'go:connect').row()
+    .text('Timezone', 'go:timezone').text('Dashboard', 'go:dashboard').row()
+    .text('Recent activity', 'go:recent').text('Disconnect', 'go:disconnect');
+  await ctx.reply(`<b>Settings</b>\n\nAccount: ${esc(u.email)}\nOmkar key: ${hasKey ? 'added' : 'not added yet'}\nPublishing accounts: ${accts}\nTimezone: ${esc(u.timezone ?? 'UTC')}`, { parse_mode: 'HTML', reply_markup: kb });
 }
 
 export async function cmdWorkspaces(ctx: Ctx) {
@@ -132,14 +144,14 @@ export async function cmdWorkspaces(ctx: Ctx) {
 export async function cmdAccounts(ctx: Ctx) {
   const u = await requireUser(ctx); if (!u) return;
   const list = await userAccounts(u._id);
-  if (!list.length) return ctx.reply('No accounts yet. Use /connect to add a publishing key.');
+  if (!list.length) return ctx.reply('No publishing accounts yet.', { reply_markup: new InlineKeyboard().text('Add publishing account', 'go:connect') });
   const kb = new InlineKeyboard();
   const lines = list.map((a) => {
-    kb.text(`✏️ ${accountName(a)}`, `ar:${a._id}`).text('🗑', `ad:${a._id}`).row();
+    kb.text(`Rename ${accountName(a)}`, `ar:${a._id}`).text('Remove', `ad:${a._id}`).row();
     return `• <b>${esc(accountName(a))}</b> <code>${esc(a.handle ?? '')}</code>`;
   });
-  kb.text('➕ Add key', 'ak');
-  await ctx.reply(`🔗 <b>Connected accounts</b>\n\n${lines.join('\n')}`, { parse_mode: 'HTML', reply_markup: kb });
+  kb.text('Add publishing account', 'ak');
+  await ctx.reply(`<b>Connected accounts</b>\n\n${lines.join('\n')}`, { parse_mode: 'HTML', reply_markup: kb });
 }
 export async function renameAccount(ctx: Ctx, u: UserDoc, id: string) {
   await setState(u, 'rename_account', { id });
@@ -162,11 +174,11 @@ export async function setTz(ctx: Ctx, u: UserDoc, tz: string) {
   if (!validTz(tz)) return ctx.reply('Unknown timezone. Example: Africa/Lagos');
   await User.updateOne({ _id: u._id }, { $set: { timezone: tz } });
   await clearState(u);
-  await ctx.reply(`✅ Timezone set to ${tz}`);
+  await ctx.reply(`Timezone set to ${tz}`);
 }
 
 // ---------- queue / recent ----------
-const ICON: Record<string, string> = { scheduled: '🗓', publishing: '⏳', published: '✅', failed: '❌', cancelled: '🚫' };
+const LABEL: Record<string, string> = { scheduled: 'Scheduled', publishing: 'Publishing', published: 'Published', failed: 'Failed', cancelled: 'Cancelled' };
 
 async function lines(posts: any[], u: UserDoc) {
   const accts = await SocialAccount.find({ _id: { $in: posts.map((p) => p.accountId) } });
@@ -174,25 +186,25 @@ async function lines(posts: any[], u: UserDoc) {
   return posts.map((p) => {
     const a = byId.get(String(p.accountId));
     const when = p.scheduledFor ? new Date(p.scheduledFor).toLocaleString('en-GB', { timeZone: u.timezone ?? 'UTC', dateStyle: 'medium', timeStyle: 'short' }) : '';
-    return `${ICON[p.status] ?? '•'} <b>${a ? esc(accountName(a)) : 'Account'}</b> ${when}\n   ${esc(clip(p.caption || '(no caption)', 60))}${p.error ? `\n   ⚠️ ${esc(clip(p.error, 80))}` : ''}${p.postUrl ? `\n   ${esc(p.postUrl)}` : ''}`;
+    return `<b>${LABEL[p.status] ?? p.status}</b>  ${a ? esc(accountName(a)) : 'Account'}  ${when}\n   ${esc(clip(p.caption || '(no caption)', 60))}${p.error ? `\n   ${esc(clip(p.error, 80))}` : ''}${p.postUrl ? `\n   ${esc(p.postUrl)}` : ''}`;
   });
 }
 
 export async function cmdQueue(ctx: Ctx) {
   const u = await requireUser(ctx); if (!u) return;
   const posts = await Post.find({ userId: u._id, status: { $in: ['scheduled', 'publishing'] } }).sort({ scheduledFor: 1 }).limit(10);
-  if (!posts.length) return ctx.reply('Nothing scheduled. Use /schedule.');
+  if (!posts.length) return ctx.reply('Nothing scheduled.', { reply_markup: new InlineKeyboard().text('Schedule a post', 'go:schedule') });
   const kb = new InlineKeyboard();
-  posts.forEach((p, i) => kb.text(`🚫 Cancel ${i + 1}`, `cq:${p._id}`).row());
+  posts.forEach((p, i) => kb.text(`Cancel ${i + 1}`, `cq:${p._id}`).row());
   const l = await lines(posts, u);
-  await ctx.reply(`🗓 <b>Queue</b>\n\n${l.map((x, i) => `${i + 1}. ${x}`).join('\n\n')}`, { parse_mode: 'HTML', reply_markup: kb, link_preview_options: { is_disabled: true } });
+  await ctx.reply(`<b>Queue</b>\n\n${l.map((x, i) => `${i + 1}. ${x}`).join('\n\n')}`, { parse_mode: 'HTML', reply_markup: kb, link_preview_options: { is_disabled: true } });
 }
 export async function cmdRecent(ctx: Ctx) {
   const u = await requireUser(ctx); if (!u) return;
   const posts = await Post.find({ userId: u._id }).sort({ updatedAt: -1 }).limit(8);
   if (!posts.length) return ctx.reply('No activity yet.');
   const l = await lines(posts, u);
-  await ctx.reply(`🕘 <b>Recent</b>\n\n${l.join('\n\n')}`, { parse_mode: 'HTML', link_preview_options: { is_disabled: true } });
+  await ctx.reply(`<b>Recent</b>\n\n${l.join('\n\n')}`, { parse_mode: 'HTML', link_preview_options: { is_disabled: true } });
 }
 
 export async function askCancel(ctx: Ctx, id: string) {
@@ -205,7 +217,7 @@ export async function doCancel(ctx: Ctx, u: UserDoc, id: string) {
     const acc = await SocialAccount.findById(p.accountId);
     if (acc && p.externalPostId) await deletePost(await zernioKey(acc.keyId), p.externalPostId);
     p.status = 'cancelled'; p.notified = true; await p.save();
-    await ctx.editMessageText('🚫 Cancelled.');
+    await ctx.editMessageText('Cancelled.');
   } catch (e) {
     await ctx.editMessageText(`Could not cancel: ${esc(String((e as Error).message))}`);
   }
