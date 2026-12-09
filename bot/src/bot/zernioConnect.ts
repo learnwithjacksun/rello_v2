@@ -8,7 +8,7 @@ import { storeTokens, zernioAuthFor } from '../services/zernioAuth.js';
 import { decrypt, encrypt } from '../util/crypto.js';
 import { log } from '../util/logger.js';
 import { PLATFORM_LABEL, type Platform } from '../util/urls.js';
-import { esc, requireUser, setState, type Ctx } from './context.js';
+import { accountName, esc, requireUser, type Ctx } from './context.js';
 
 const STATE_TTL_MS = 10 * 60_000;
 
@@ -46,45 +46,40 @@ export async function cmdConnect(ctx: Ctx) {
   await ctx.reply(`${lines.join('\n')}\n\nConnected your accounts in Zernio but do not see them here? Tap Refresh accounts.`, { parse_mode: 'HTML', reply_markup: kb });
 }
 
-// ---------- account sync + nicknames ----------
-interface Queued { connectionId: string; id: string; platform: string; handle: string }
-
-/** Reads the user's accounts from Zernio. Known ones are updated; new ones need a nickname. */
+// ---------- account sync (accounts are named by their username, no nicknames) ----------
+/** Reads the user's accounts from Zernio and saves any new ones. Returns the names of the newly added. */
 export async function syncAccounts(userId: Types.ObjectId, connectionId: Types.ObjectId, auth = undefined as undefined | ReturnType<typeof staticAuth>) {
   const a = auth ?? (await zernioAuthFor({ userId, connectionId }, userId));
   const found = await listAccounts(a);
-  const queue: Queued[] = [];
+  const added: string[] = [];
   for (const acc of found) {
-    // adopt an account that was connected earlier with a pasted API key, keeping its nickname
-    const adopted = await SocialAccount.updateOne({ userId, externalId: acc.id, connectionId: { $exists: false } }, { $set: { connectionId, handle: acc.handle, status: 'active' }, $unset: { keyId: '' } });
+    const status = acc.needsReconnection ? 'needs_reconnect' : 'active';
+    // adopt an account that was connected earlier with a pasted API key
+    const adopted = await SocialAccount.updateOne({ userId, externalId: acc.id, connectionId: { $exists: false } }, { $set: { connectionId, handle: acc.handle, status }, $unset: { keyId: '' } });
     if (adopted.modifiedCount) continue;
-    const has = await SocialAccount.updateOne({ userId, connectionId, externalId: acc.id }, { $set: { handle: acc.handle, status: acc.needsReconnection ? 'needs_reconnect' : 'active' } });
+    const has = await SocialAccount.updateOne({ userId, connectionId, externalId: acc.id }, { $set: { handle: acc.handle, status } });
     if (has.matchedCount) continue;
-    queue.push({ connectionId: String(connectionId), id: acc.id, platform: acc.platform, handle: acc.handle });
+    await SocialAccount.create({ userId, connectionId, externalId: acc.id, platform: acc.platform, handle: acc.handle, label: acc.handle || acc.platform, status });
+    added.push(`${PLATFORM_LABEL[acc.platform as Platform] ?? acc.platform} – ${(acc.handle || 'account').replace(/^@/, '')}`);
   }
   const ids = found.map((f) => f.id);
   await SocialAccount.updateMany({ userId, connectionId, externalId: { $nin: ids } }, { $set: { status: 'removed' } });
-  return { queue, total: found.length };
+  return { added, total: found.length };
 }
 
-export async function promptLabels(api: Api, chatId: string, userId: Types.ObjectId, queue: Queued[]) {
-  await User.updateOne({ _id: userId }, { $set: { state: { step: 'zernio_label', data: { queue } } } });
-  await api.sendMessage(chatId, askLabelText(queue[0]), { parse_mode: 'HTML' });
-}
-export function askLabelText(a: { platform: string; handle: string }) {
-  const p = PLATFORM_LABEL[a.platform as Platform] ?? a.platform;
-  return `Found <b>${esc(p)}</b> account <code>${esc(a.handle || 'unknown')}</code>.\nName it so you can tell it apart (e.g. <i>Gift</i>). It will show as “${esc(p)} – Gift”:`;
-}
+export const addedText = (added: string[], total: number) =>
+  added.length ? `Added ${added.length} account${added.length > 1 ? 's' : ''}:\n${added.join('\n')}\n\nYou can post to ${added.length > 1 ? 'them' : 'it'} now with /publish.`
+    : total ? 'Your accounts are up to date.'
+    : 'Zernio has no connected social accounts yet. Connect TikTok, Instagram, YouTube or X inside Zernio, then tap Refresh accounts in /connect.';
 
 export async function refreshAccounts(ctx: Ctx, u: UserDoc) {
   const conns = await ZernioConnection.find({ userId: u._id, status: 'active' });
   if (!conns.length) return ctx.reply('No active Zernio connection. Use /connect first.');
-  const all: Queued[] = []; let total = 0;
+  const added: string[] = []; let total = 0;
   try {
-    for (const c of conns) { const r = await syncAccounts(u._id, c._id); all.push(...r.queue); total += r.total; }
+    for (const c of conns) { const r = await syncAccounts(u._id, c._id); added.push(...r.added); total += r.total; }
   } catch (e) { return ctx.reply(e instanceof ZernioError ? e.message : 'Could not read your Zernio accounts. Try again shortly.'); }
-  if (all.length) return promptLabels(ctx.api, String(ctx.chat?.id), u._id, all);
-  await ctx.reply(total ? 'Your accounts are up to date.' : 'Zernio has no connected social accounts yet. Connect TikTok, Instagram, YouTube or X inside Zernio, then tap Refresh accounts.');
+  await ctx.reply(addedText(added, total));
 }
 
 // ---------- disconnect ----------
@@ -93,7 +88,7 @@ export async function askDisconnect(ctx: Ctx, u: UserDoc, id: string) {
   if (!c) return ctx.reply('That connection no longer exists.');
   const accts = await SocialAccount.find({ connectionId: c._id, status: { $ne: 'removed' } });
   await ctx.reply(
-    `Disconnect this Zernio account from Rello? Rello will lose access and stop showing: ${accts.length ? accts.map((a) => esc(`${PLATFORM_LABEL[a.platform as Platform] ?? a.platform} – ${a.label}`)).join(', ') : 'no accounts'}.\n` +
+    `Disconnect this Zernio account from Rello? Rello will lose access and stop showing: ${accts.length ? accts.map((a) => esc(accountName(a))).join(', ') : 'no accounts'}.\n` +
     'Posts already scheduled in Zernio stay there; cancel them in Zernio if needed.',
     { parse_mode: 'HTML', reply_markup: new InlineKeyboard().text('Disconnect', `zy:${id}`).text('Keep', 'x') });
 }
@@ -112,7 +107,7 @@ export async function notifyReauth(api: Api, userId: Types.ObjectId) {
   const u = await User.findById(userId);
   if (!u?.chatId || !oauthConfigured()) return;
   const url = await startAuthorization(u._id, u.chatId);
-  await api.sendMessage(u.chatId, 'Your Zernio authorization expired or was revoked, so Rello cannot post for you right now. Reconnect to continue (your nicknames and library are kept).', { reply_markup: new InlineKeyboard().url('Reconnect Zernio', url) });
+  await api.sendMessage(u.chatId, 'Your Zernio authorization expired or was revoked, so Rello cannot post for you right now. Reconnect to continue (your library is kept).', { reply_markup: new InlineKeyboard().url('Reconnect Zernio', url) });
 }
 
 // ---------- OAuth callback (GET /oauth/zernio/callback) ----------
@@ -144,8 +139,7 @@ export function oauthCallback(api: Api) {
       else await storeTokens(conn._id, tokens);
 
       const r = await syncAccounts(st.userId, conn._id, staticAuth(tokens.accessToken));
-      if (r.queue.length) await promptLabels(api, st.chatId, st.userId, r.queue);
-      else await tell(r.total ? 'Zernio reconnected. Your accounts are up to date.' : 'Zernio is connected, but it has no social accounts yet. Connect TikTok, Instagram, YouTube or X inside Zernio, then tap Refresh accounts in /connect.');
+      await tell(`Zernio connected.\n\n${addedText(r.added, r.total)}`);
       return page(res, true, 'Rello is now connected to your Zernio account.');
     } catch (e) {
       log.warn({ err: e instanceof OAuthError ? `${e.code}` : String(e).slice(0, 120) }, 'zernio oauth callback failed');

@@ -280,3 +280,12 @@ describe('scheduler calendar', async () => {
     expect(n).toMatchObject({ y: 2026, m: 12, d: 10, h: 0, min: 30 });
   });
 });
+
+describe('account names', async () => {
+  const { accountName } = await import('../src/bot/context.js');
+  it('uses the username, not a nickname', () => {
+    expect(accountName({ platform: 'tiktok', handle: 'user1', label: 'Gift' })).toBe('TikTok – user1');
+    expect(accountName({ platform: 'instagram', handle: '@userx', label: 'x' })).toBe('Instagram – userx');
+    expect(accountName({ platform: 'twitter', label: 'old nickname' })).toBe('X – old nickname');
+  });
+});

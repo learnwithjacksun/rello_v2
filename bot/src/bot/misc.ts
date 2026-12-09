@@ -35,7 +35,7 @@ export const HELP_PAGES: Record<string, string> = {
     '<b>Your connections</b>\n\n' +
     '<b>Omkar key</b> (/setkey)\nPowers search, profiles and downloads. Bring your own so your usage is yours alone.\n\n' +
     '<b>Zernio account</b> (/connect)\nRello is free, but to post it connects to <b>your own Zernio account</b>. You sign in at Zernio and tap Allow; you never paste a key. Zernio bills you directly for anything beyond its free plan.\n' +
-    'After connecting, you <b>name each social account</b>, e.g. “Gift” and “Jackson”. They show up as <b>TikTok – Gift</b> and <b>TikTok – Jackson</b>, so you always know where a post goes.\n\n' +
+    'Your accounts are listed by their username, for example <b>TikTok – user1</b> and <b>Instagram – userx</b>, so you always know where a post goes.\n\n' +
     'Your Omkar key is encrypted, and I delete your message as soon as I read it. Zernio access is encrypted too, and you can disconnect it any time from /connect.',
   pub:
     '<b>Publishing</b>\n\n' +
@@ -78,7 +78,7 @@ export const HELP_PAGES: Record<string, string> = {
     '3. In Zernio, <b>connect your social accounts</b>: pick a platform, log in and tap <b>Allow</b>. Repeat for each account\n' +
     '4. Come back here, send /connect and tap <b>Authorize with Zernio</b>\n' +
     '5. Zernio asks you to sign in and choose a workspace. Tap <b>Allow</b>\n' +
-    '6. Return to this chat. I list the accounts I found and ask you to <b>give each a nickname</b>, for example “Gift”. It then appears as <b>TikTok – Gift</b>\n\n' +
+    '6. Return to this chat. I add the accounts I found, listed by username, for example <b>TikTok – user1</b>\n\n' +
     '<b>Added accounts later?</b> Send /connect and tap Refresh accounts.\n\n' +
     '<b>More than 2 accounts, or two accounts on the same platform?</b> Make another free Zernio account with a different email, connect the other accounts there, then send /connect and tap Add another Zernio account.\n\n' +
     '<b>Stop sharing access?</b> /connect, then Disconnect. You can also remove Rello inside Zernio.',
@@ -144,7 +144,7 @@ export async function cmdSettings(ctx: Ctx) {
 
 export async function cmdWorkspaces(ctx: Ctx) {
   if (!(await requireUser(ctx))) return;
-  await ctx.reply('You are using a single default workspace. Every connected account is listed under /accounts with its own name (e.g. “TikTok – Gift”), so separate workspaces are not needed yet.');
+  await ctx.reply('You are using a single default workspace. Every connected account is listed under /accounts by its username (e.g. “TikTok – user1”), so separate workspaces are not needed yet.');
 }
 
 // ---------- accounts ----------
@@ -154,15 +154,11 @@ export async function cmdAccounts(ctx: Ctx) {
   if (!list.length) return ctx.reply('No publishing accounts yet.', { reply_markup: new InlineKeyboard().text('Connect Zernio', 'go:connect') });
   const kb = new InlineKeyboard();
   const lines = list.map((a) => {
-    kb.text(`Rename ${accountName(a)}`, `ar:${a._id}`).text('Remove', `ad:${a._id}`).row();
+    kb.text(`Remove ${accountName(a)}`, `ad:${a._id}`).row();
     return `• <b>${esc(accountName(a))}</b> <code>${esc(a.handle ?? '')}</code>`;
   });
   kb.text('Connect Zernio', 'ak');
   await ctx.reply(`<b>Connected accounts</b>\n\n${lines.join('\n')}`, { parse_mode: 'HTML', reply_markup: kb });
-}
-export async function renameAccount(ctx: Ctx, u: UserDoc, id: string) {
-  await setState(u, 'rename_account', { id });
-  await ctx.reply('New name for this account (e.g. Gift):');
 }
 export async function removeAccount(ctx: Ctx, u: UserDoc, id: string) {
   await SocialAccount.updateOne({ _id: id, userId: u._id }, { $set: { status: 'removed' } });

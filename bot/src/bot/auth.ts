@@ -1,7 +1,6 @@
 import { InlineKeyboard } from 'grammy';
 import { ApiKey, Otp, SocialAccount, User, type UserDoc } from '../db/models/index.js';
 import { sendOtpEmail } from '../providers/brevo.js';
-import { askLabelText } from './zernioConnect.js';
 import { saveOmkarKey } from '../services/keys.js';
 import { encrypt, randomOtp, sha256 } from '../util/crypto.js';
 import { PLATFORM_LABEL, type Platform } from '../util/urls.js';
@@ -123,27 +122,5 @@ export async function authStateText(ctx: Ctx, u: UserDoc, text: string): Promise
     return true;
   }
 
-  if (step === 'zernio_label') {
-    const queue = data.queue as any[];
-    const cur = queue[0];
-    const label = text.trim().slice(0, 30);
-    if (!label) { await ctx.reply('Send a short name, e.g. Gift'); return true; }
-    await SocialAccount.updateOne(
-      { connectionId: cur.connectionId, externalId: cur.id },
-      { $set: { userId: u._id, platform: cur.platform, handle: cur.handle, label, status: 'active' } },
-      { upsert: true },
-    );
-    queue.shift();
-    if (queue.length) { await setState(u, 'zernio_label', { queue }); await ctx.reply(askLabelText(queue[0]), { parse_mode: 'HTML' }); }
-    else { await clearState(u); await ctx.reply('All accounts saved. See them with /accounts, then /publish.'); }
-    return true;
-  }
-
-  if (step === 'rename_account') {
-    await SocialAccount.updateOne({ _id: data.id, userId: u._id }, { $set: { label: text.trim().slice(0, 30) } });
-    await clearState(u);
-    await ctx.reply('Renamed. /accounts');
-    return true;
-  }
   return false;
 }

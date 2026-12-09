@@ -19,7 +19,7 @@ import { schedStep } from './schedule.js';
 import { handleUpload } from './upload.js';
 import {
   askCancel, cmdAccounts, cmdDashboard, cmdHelp, helpTopic, sendTutorial, cmdQueue, cmdRecent, cmdTimezone, cmdWorkspaces, doCancel,
-  cmdSettings, removeAccount, renameAccount, setTz,
+  cmdSettings, removeAccount, setTz,
 } from './misc.js';
 import { Cache } from '../db/models/index.js';
 import { cmdAdmin, cmdAdminDelete, cmdAdminProbe, cmdAdminStats, cmdAdminUsers, confirmAdminDelete } from './admin.js';
@@ -133,7 +133,6 @@ export function createBot() {
         case 'pn': return accountsNext(ctx, u);
         case 'pw': return when(ctx, u, b as 'now' | 'sch');
         case 'pc': return confirmPublish(ctx, u);
-        case 'ar': return renameAccount(ctx, u, b);
         case 'ad': return removeAccount(ctx, u, b);
         case 'ak': return cmdConnect(ctx);
         case 'cq': return askCancel(ctx, b);

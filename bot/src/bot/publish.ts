@@ -35,7 +35,7 @@ export async function showLibrary(ctx: Ctx, u: UserDoc, edit = false) {
   const kb = new InlineKeyboard();
   items.forEach((m) => {
     const n = (d.mediaIds as string[]).indexOf(String(m._id));
-    kb.text(`${n >= 0 ? `[${n + 1}]` : '[ ]'} ${m.kind === 'image' ? 'Image' : 'Video'}: ${clip(m.title ?? 'Untitled', 28)}`, `tm:${m._id}`).row();
+    kb.text(`${n >= 0 ? `✅ ${n + 1}.` : '⬜'} ${m.kind === 'image' ? 'Image' : 'Video'}: ${clip(m.title ?? 'Untitled', 28)}`, `tm:${m._id}`).row();
   });
   kb.text(d.mediaIds.length ? 'Next ▶' : 'Text only ▶', 'tn').text('Cancel', 'x');
   const text = items.length ? 'Your library. Tap files to add them to this post (the number is the order).' : 'Your library is empty. Send me a photo or video, or tap Text only.';
@@ -70,9 +70,9 @@ export async function pickMedia(ctx: Ctx, u: UserDoc, mode: Mode, mediaId: strin
 async function renderAccounts(ctx: Ctx, u: UserDoc, d: any, edit: boolean) {
   const accts = await userAccounts(u._id);
   const kb = new InlineKeyboard();
-  accts.forEach((a) => kb.text(`${d.sel.includes(String(a._id)) ? '[x]' : '[ ]'} ${accountName(a)}`, `ta:${a._id}`).row());
+  accts.forEach((a) => kb.text(`${d.sel.includes(String(a._id)) ? '✅' : '⬜'} ${accountName(a)}`, `ta:${a._id}`).row());
   kb.text('Next ▶', 'pn').text('Cancel', 'x');
-  const text = 'Post to which account(s)? Tick as many as you like; each platform gets its own settings next.';
+  const text = 'Post to which account(s)? Tap to select as many as you like (✅ = selected); each platform gets its own settings next.';
   if (edit) await ctx.editMessageText(text, { reply_markup: kb }).catch(() => ctx.reply(text, { reply_markup: kb }));
   else await ctx.reply(text, { reply_markup: kb });
 }
@@ -184,7 +184,7 @@ async function renderCard(ctx: Ctx, d: any, edit: boolean) {
   const lines: string[] = [];
   for (const o of opts) {
     const v = cfg[o.key] ?? o.def;
-    if (o.kind === 'toggle') { kb.text(`${v ? '[x]' : '[ ]'} ${o.label}`, `po:${o.key}`).row(); lines.push(`${o.label}: ${v ? 'yes' : 'no'}`); }
+    if (o.kind === 'toggle') { kb.text(`${v ? '✅' : '⬜'} ${o.label}`, `po:${o.key}`).row(); lines.push(`${o.label}: ${v ? 'yes' : 'no'}`); }
     else {
       lines.push(`${o.label}: ${o.choices!.find((c) => c.value === v)?.label ?? v}`);
       o.choices!.forEach((c, i) => kb.text(`${c.value === v ? '● ' : ''}${c.label}`, `po:${o.key}:${i}`));
@@ -194,7 +194,7 @@ async function renderCard(ctx: Ctx, d: any, edit: boolean) {
   if (p === 'youtube') { kb.text('Set title', 'pt').row(); lines.push(`Title: ${cfg.title || '(first line of the caption)'}`); }
   if (p === 'tiktok') {
     if (d.shape.videos && !(cfg.draft)) { kb.text(d.music ? `Music: ${clip(d.music.title, 24)}` : 'Add music', 'pm').row(); lines.push(`Music: ${d.music ? d.music.title : 'none'}`); }
-    kb.text(`${d.consent ? '[x]' : '[ ]'} ${TIKTOK_CONSENT}`, 'pcon').row();
+    kb.text(`${d.consent ? '✅' : '⬜'} ${TIKTOK_CONSENT}`, 'pcon').row();
   }
   kb.text(d.ci + 1 < d.cardPlats.length ? 'Next platform ▶' : 'Continue ▶', 'pk').text('Cancel', 'x');
   const text = `<b>${esc(label(p))} settings</b>${d.cardPlats.length > 1 ? ` (${d.ci + 1} of ${d.cardPlats.length})` : ''}\n${lines.map(esc).join('\n')}` +

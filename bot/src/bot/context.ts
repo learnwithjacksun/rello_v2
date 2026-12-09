@@ -33,11 +33,12 @@ export const fmt = (n?: number) =>
 export const esc = (s: string) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]!));
 export const clip = (s: string, n = 120) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
 
-export const accountName = (a: { platform: string; label: string }) =>
-  `${PLATFORM_LABEL[a.platform as Platform] ?? a.platform} – ${a.label}`;
+/** "TikTok – username": always the account's real username (older nicknames are only a fallback). */
+export const accountName = (a: { platform: string; label?: string | null; handle?: string | null }) =>
+  `${PLATFORM_LABEL[a.platform as Platform] ?? a.platform} – ${(a.handle || a.label || 'account').replace(/^@/, '')}`;
 
 export async function userAccounts(userId: unknown) {
-  return SocialAccount.find({ userId, status: { $ne: 'removed' } }).sort({ platform: 1, label: 1 });
+  return SocialAccount.find({ userId, status: { $ne: 'removed' } }).sort({ platform: 1, handle: 1 });
 }
 
 export function platformKeyboard(prefix: string, ref: string) {
